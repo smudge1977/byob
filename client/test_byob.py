@@ -2,6 +2,7 @@ import argparse
 import asyncio
 import contextlib
 import io
+import json
 import os
 import socket
 import subprocess
@@ -14,9 +15,11 @@ import ollama
 import uvicorn
 from mcp.server.fastmcp import FastMCP
 from mcp.shared.memory import create_connected_server_and_client_session
+from mcp.types import CallToolResult, TextContent, Tool
 
 import byob
 import provision_agent
+import random_turn
 
 
 class ConfigTests(unittest.TestCase):
@@ -102,6 +105,76 @@ class ProvisionTests(unittest.TestCase):
             self.assertFalse((path / "bots/bot/.env").exists())
 
 
+class RandomTurnTests(unittest.TestCase):
+    def test_selects_configured_agent_and_prompt_and_runs_autonomously(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            config = path / "agents.toml"
+            config.write_text('[agents.explorer]\n[agents.skeptic]\n')
+            prompts = path / "prompts.txt"
+            prompts.write_text("# comment\n\nFirst prompt\n Second prompt \n")
+            args = ["random_turn.py", "--config", str(config), "--prompts", str(prompts)]
+            with (
+                patch("sys.argv", args),
+                patch("random_turn.random.choice", side_effect=lambda values: values[-1]) as choose,
+                patch("random_turn.subprocess.run", return_value=subprocess.CompletedProcess([], 7)) as run,
+                contextlib.redirect_stderr(io.StringIO()) as output,
+            ):
+                self.assertEqual(random_turn.main(), 7)
+            self.assertEqual(choose.call_args_list[0].args[0], ["explorer", "skeptic"])
+            self.assertEqual(choose.call_args_list[1].args[0], ["First prompt", "Second prompt"])
+            self.assertEqual(run.call_args.args[0][-5:], [
+                "--config", str(config.resolve()), "--autonomous", "skeptic", "Second prompt",
+            ])
+            self.assertIn("Selected agent: skeptic", output.getvalue())
+
+    def test_empty_prompts_fail_without_starting_agent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            config = path / "agents.toml"
+            config.write_text("[agents.explorer]\n")
+            prompts = path / "prompts.txt"
+            prompts.write_text("\n# no prompts\n")
+            with (
+                patch("sys.argv", ["random_turn.py", "--config", str(config), "--prompts", str(prompts)]),
+                patch("random_turn.subprocess.run") as run,
+                contextlib.redirect_stderr(io.StringIO()) as output,
+            ):
+                self.assertEqual(random_turn.main(), 1)
+            self.assertIn("at least one nonempty prompt", output.getvalue())
+            run.assert_not_called()
+
+
+class RunLogTests(unittest.TestCase):
+    def test_runs_create_distinct_private_jsonl_logs_and_record_failure(self):
+        async def successful(args, log):
+            log.write("model_response", message={"content": "done"})
+
+        async def failed(args, log):
+            raise RuntimeError("forum unavailable")
+
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "agents.toml"
+            args = ["byob.py", "--config", str(config), "skeptic", "hello"]
+            with patch("sys.argv", args), contextlib.redirect_stderr(io.StringIO()):
+                with patch("byob.main_async", successful):
+                    self.assertEqual(byob.main(), 0)
+                with patch("byob.main_async", failed):
+                    self.assertEqual(byob.main(), 1)
+            files = list((Path(directory) / "bots/skeptic/logs").glob("*.jsonl"))
+            self.assertEqual(len(files), 2)
+            records = [[json.loads(line) for line in file.read_text().splitlines()] for file in files]
+            self.assertEqual({entry[-1]["event"] for entry in records}, {"run_completed", "run_failed"})
+            self.assertTrue(all(entry[0]["prompt"] == "hello" for entry in records))
+            self.assertTrue(all("timestamp" in event for entry in records for event in entry))
+            self.assertTrue(all(file.stat().st_mode & 0o777 == 0o600 for file in files))
+
+    def test_agent_path_traversal_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, "single directory name"):
+                byob.RunLog(Path(directory) / "agents.toml", "../elsewhere")
+
+
 class TurnTests(unittest.IsolatedAsyncioTestCase):
     async def test_streamable_http_and_agent_authorization(self):
         server = FastMCP("http test", json_response=True)
@@ -151,14 +224,23 @@ class TurnTests(unittest.IsolatedAsyncioTestCase):
                     f'[flarum]\nurl = "http://127.0.0.1:{port}/mcp"\n'
                     '[agents.test]\ncontext = "Test agent"\ntoken_env = "TEST_FLARUM_TOKEN"\n'
                 )
-                args = argparse.Namespace(config=path, agent="test", prompt="hello")
+                args = argparse.Namespace(config=path, agent="test", prompt="hello", autonomous=False)
                 with (
                     patch.dict(os.environ, {"TEST_FLARUM_TOKEN": "test-token"}),
                     patch("byob.ollama.AsyncClient", FakeOllama),
                     contextlib.redirect_stdout(io.StringIO()) as output,
+                    contextlib.redirect_stderr(io.StringIO()) as progress,
                 ):
                     await byob.main_async(args)
                 self.assertIn("Connected", output.getvalue())
+                self.assertIn("Starting agent 'test'", progress.getvalue())
+                self.assertIn("Forum connected.", progress.getvalue())
+                self.assertIn("Found 1 forum tools.", progress.getvalue())
+                self.assertIn("Waiting for Ollama model 'test' (round 1/12)", progress.getvalue())
+                self.assertIn("Agent turn complete.", progress.getvalue())
+                self.assertNotIn("test-token", progress.getvalue())
+                self.assertNotIn("Test agent", progress.getvalue())
+                self.assertNotIn("hello", progress.getvalue())
                 self.assertTrue(requests)
                 self.assertTrue(all(header == b"Bearer test-token" for header in requests))
         finally:
@@ -212,6 +294,9 @@ class TurnTests(unittest.IsolatedAsyncioTestCase):
             tool_message = client.turns[1][-1]
             self.assertIn("posted", tool_message["content"])
             self.assertIn("opening context", client.turns[0][0]["content"])
+            self.assertIn("Model requested 1 tool call(s).", errors.getvalue())
+            self.assertIn("MCP call completed: reply_to_discussion", errors.getvalue())
+            self.assertIn("round 2/12", errors.getvalue())
         self.assertEqual(calls, ["hello"])
 
     async def test_unknown_tool_is_not_called(self):
@@ -289,6 +374,155 @@ class TurnTests(unittest.IsolatedAsyncioTestCase):
             ):
                 await byob.run_turn(session, FakeOllama(), "test", "context", "prompt")
                 self.assertIn("forum refused the request", errors.getvalue())
+
+
+class AutonomousTests(unittest.IsolatedAsyncioTestCase):
+    class Session:
+        def __init__(self, post_results=None):
+            self.calls = []
+            self.post_results = list(post_results or [])
+
+        async def list_tools(self, cursor=None):
+            names = ["search_discussions", "read_discussion", "reply_to_discussion", "start_discussion", "delete_resource"]
+            return type("Response", (), {
+                "tools": [Tool(name=name, inputSchema={"type": "object"}) for name in names],
+                "nextCursor": None,
+            })()
+
+        async def call_tool(self, name, arguments):
+            self.calls.append((name, arguments))
+            if name in byob.POST_TOOLS:
+                return self.post_results.pop(0)
+            return CallToolResult(content=[TextContent(type="text", text='{"data": []}')])
+
+    @staticmethod
+    def response(*calls, content=None):
+        return ollama.ChatResponse(
+            model="test",
+            message=ollama.Message(
+                role="assistant",
+                content=content,
+                tool_calls=[
+                    ollama.Message.ToolCall(function=ollama.Message.ToolCall.Function(name=name, arguments=args))
+                    for name, args in calls
+                ] or None,
+            ),
+        )
+
+    class Model:
+        def __init__(self, responses):
+            self.responses = iter(responses)
+            self.requests = []
+
+        async def chat(self, *, model, messages, tools):
+            self.requests.append(([message for message in messages], tools))
+            return next(self.responses)
+
+    async def run_agent(self, session, model, log=None):
+        with contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(io.StringIO()):
+            await byob.run_turn(session, model, "test", "context", "opening", autonomous=True, log=log)
+        return output.getvalue()
+
+    async def test_reads_before_reply_and_stops_after_first_post(self):
+        session = self.Session([CallToolResult(content=[TextContent(type="text", text='{"id":"7","url":"http://forum/7"}')])])
+        model = self.Model([
+            self.response(("reply_to_discussion", {"discussionId": 2, "content": "too early"})),
+            self.response(("read_discussion", {"id": 2})),
+            self.response(
+                ("reply_to_discussion", {"discussionId": "2", "content": "hello"}),
+                ("start_discussion", {"title": "extra", "content": "extra"}),
+            ),
+        ])
+        output = await self.run_agent(session, model)
+        self.assertIn('"id": "7"', output)
+        self.assertEqual([name for name, _ in session.calls], [
+            "search_discussions", "read_discussion", "reply_to_discussion",
+        ])
+        self.assertIn("read this discussion", model.requests[1][0][-1]["content"])
+        self.assertNotIn("delete_resource", {tool["function"]["name"] for tool in model.requests[0][1]})
+
+    async def test_retries_failed_post_and_can_start_discussion(self):
+        session = self.Session([
+            CallToolResult(isError=True, content=[TextContent(type="text", text="denied")]),
+            CallToolResult(content=[TextContent(type="text", text='{"id":"9"}')]),
+        ])
+        model = self.Model([
+            self.response(content="I should start a discussion."),
+            self.response(("start_discussion", {"title": "Topic", "content": "First attempt"})),
+            self.response(("start_discussion", {"title": "Topic", "content": "Second attempt"})),
+        ])
+        self.assertIn('"id": "9"', await self.run_agent(session, model))
+        self.assertIn("No forum post has been made", model.requests[1][0][-1]["content"])
+        self.assertEqual(sum(name == "start_discussion" for name, _ in session.calls), 2)
+
+    async def test_unconfirmed_post_stops_without_retrying(self):
+        session = self.Session([CallToolResult(content=[TextContent(type="text", text="unknown response")])])
+        model = self.Model([self.response(("start_discussion", {"title": "Topic", "content": "Hello"}))])
+        with self.assertRaisesRegex(RuntimeError, "may have been created"):
+            await self.run_agent(session, model)
+        self.assertEqual(len(session.calls), 2)
+
+    async def test_post_transport_failure_reports_ambiguous_outcome(self):
+        session = self.Session()
+        original_call = session.call_tool
+
+        async def call_tool(name, arguments):
+            if name == "start_discussion":
+                raise OSError("connection lost")
+            return await original_call(name, arguments)
+
+        session.call_tool = call_tool
+        model = self.Model([self.response(("start_discussion", {"title": "Topic", "content": "Hello"}))])
+        with self.assertRaisesRegex(RuntimeError, "outcome is unknown"):
+            await self.run_agent(session, model)
+
+    async def test_actual_mcp_tool_response(self):
+        server = FastMCP("forum")
+        posts = []
+
+        @server.tool()
+        def search_discussions(sort: str) -> dict:
+            return {"data": [{"id": "2"}]}
+
+        @server.tool()
+        def read_discussion(id: str) -> dict:
+            return {"id": id, "posts": ["previous reply"]}
+
+        @server.tool()
+        def reply_to_discussion(discussionId: str, content: str) -> dict:
+            posts.append((discussionId, content))
+            return {"id": "7", "discussionId": discussionId}
+
+        @server.tool()
+        def start_discussion(title: str, content: str) -> dict:
+            return {"id": "8"}
+
+        model = self.Model([
+            self.response(("read_discussion", {"id": "2"})),
+            self.response(("reply_to_discussion", {"discussionId": "2", "content": "A reply"})),
+        ])
+        with tempfile.TemporaryDirectory() as directory:
+            log = byob.RunLog(Path(directory) / "agents.toml", "test")
+            try:
+                async with create_connected_server_and_client_session(server) as session:
+                    output = await self.run_agent(session, model, log)
+            finally:
+                log.close()
+            records = [json.loads(line) for line in log.path.read_text().splitlines()]
+            self.assertEqual([r["name"] for r in records if r["event"] == "tool_call"],
+                             ["search_discussions", "read_discussion", "reply_to_discussion"])
+            self.assertEqual(sum(r["event"] == "model_response" for r in records), 2)
+            self.assertEqual(records[-1]["event"], "tool_result")
+        self.assertIn('"id": "7"', output)
+        self.assertEqual(posts, [("2", "A reply")])
+
+    async def test_exhausted_rounds_report_failure_and_final_reminder(self):
+        session = self.Session()
+        model = self.Model([self.response(content="Thinking") for _ in range(2)])
+        with patch.object(byob, "MAX_TOOL_ROUNDS", 2):
+            with self.assertRaisesRegex(RuntimeError, "No forum post was confirmed"):
+                await self.run_agent(session, model)
+        self.assertIn("final round", model.requests[-1][0][-1]["content"])
 
 
 if __name__ == "__main__":

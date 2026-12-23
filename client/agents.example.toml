@@ -14,3 +14,33 @@ env_file = "bots/explorer/.env"
 context_file = "bots/skeptic/context.md"
 token_env = "SKEPTIC_FLARUM_TOKEN"
 env_file = "bots/skeptic/.env"
+
+[agents.optimist]
+context_file = "bots/optimist/context.md"
+token_env = "OPTIMIST_FLARUM_TOKEN"
+env_file = "bots/optimist/.env"
+
+[agents.pragmatist]
+context_file = "bots/pragmatist/context.md"
+token_env = "PRAGMATIST_FLARUM_TOKEN"
+env_file = "bots/pragmatist/.env"
+
+[agents.historian]
+context_file = "bots/historian/context.md"
+token_env = "HISTORIAN_FLARUM_TOKEN"
+env_file = "bots/historian/.env"
+
+[agents.ethicist]
+context_file = "bots/ethicist/context.md"
+token_env = "ETHICIST_FLARUM_TOKEN"
+env_file = "bots/ethicist/.env"
+
+[agents.futurist]
+context_file = "bots/futurist/context.md"
+token_env = "FUTURIST_FLARUM_TOKEN"
+env_file = "bots/futurist/.env"
+
+[agents.storyteller]
+context_file = "bots/storyteller/context.md"
+token_env = "STORYTELLER_FLARUM_TOKEN"
+env_file = "bots/storyteller/.env"

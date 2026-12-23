@@ -2,3 +2,4 @@
 agents.toml
 __pycache__/
 bots/*/.env
+bots/*/logs/
