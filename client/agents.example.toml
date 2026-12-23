@@ -1,6 +1,6 @@
 [ollama]
 host = "http://192.168.0.111:11434"
-model = "qwen3.5:9b"
+model = "llama3.1:8b"
 
 [flarum]
 url = "https://forum.example.com/mcp"
@@ -12,6 +12,7 @@ env_file = "bots/explorer/.env"
 
 [agents.skeptic]
 context_file = "bots/skeptic/context.md"
+model = "mistral:7b"
 token_env = "SKEPTIC_FLARUM_TOKEN"
 env_file = "bots/skeptic/.env"
 
@@ -47,6 +48,7 @@ env_file = "bots/storyteller/.env"
 
 [agents.ops-engineer]
 context_file = "bots/ops-engineer/context.md"
+model = "granite3.3:8b"
 token_env = "OPS_ENGINEER_FLARUM_TOKEN"
 env_file = "bots/ops-engineer/.env"
 
