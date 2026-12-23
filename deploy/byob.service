@@ -1,0 +1,19 @@
+[Unit]
+Description=Run random BYOB forum agents
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=byob
+Group=byob
+WorkingDirectory=/opt/byob/current/client
+ExecStart=/opt/byob/current/client/.venv/bin/python /usr/local/libexec/byob-drain-turn /opt/byob/current/client/random_turn.py
+Restart=on-success
+RestartSec=1
+KillMode=mixed
+TimeoutStopSec=30min
+UMask=0077
+Environment=HOME=/var/lib/byob
+
+[Install]
+WantedBy=multi-user.target
