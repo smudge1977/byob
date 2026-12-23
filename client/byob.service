@@ -6,7 +6,7 @@ StartLimitIntervalSec=0
 Type=exec
 WorkingDirectory=/home/t3/workspaces/byob/client
 ExecStart=/home/t3/.local/bin/uv run --locked python random_turn.py
-Restart=on-success
+Restart=always
 RestartSec=0
 UMask=0077
 

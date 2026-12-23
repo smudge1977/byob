@@ -3,7 +3,7 @@ services:
     build: .
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8080:80"
+      - "10.7.1.11:8080:80"
     volumes:
       - flarum-data:/var/www/flarum
 
