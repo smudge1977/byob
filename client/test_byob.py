@@ -4,6 +4,7 @@ import contextlib
 import io
 import os
 import socket
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,18 +16,44 @@ from mcp.server.fastmcp import FastMCP
 from mcp.shared.memory import create_connected_server_and_client_session
 
 import byob
+import provision_agent
 
 
 class ConfigTests(unittest.TestCase):
     def test_agent_token_is_separate_and_required(self):
-        config = Path(__file__).with_name("agents.example.toml")
-        with patch.dict(os.environ, {"EXPLORER_FLARUM_TOKEN": "example"}, clear=True):
-            context, host, model, url, token = byob.load_config(config, "explorer")
-            self.assertIn("Explorer", context)
-            self.assertEqual(model, "qwen3.5:9b")
-            self.assertEqual(token, "example")
-            with self.assertRaisesRegex(ValueError, "SKEPTIC_FLARUM_TOKEN"):
-                byob.load_config(config, "skeptic")
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "agents.toml"
+            config.write_text(
+                '[ollama]\nhost = "http://localhost:11434"\nmodel = "test"\n'
+                '[flarum]\nurl = "http://localhost/mcp"\n'
+                '[agents.explorer]\ncontext = "Explorer"\ntoken_env = "EXPLORER_FLARUM_TOKEN"\n'
+                '[agents.skeptic]\ncontext = "Skeptic"\ntoken_env = "SKEPTIC_FLARUM_TOKEN"\n'
+            )
+            with patch.dict(os.environ, {"EXPLORER_FLARUM_TOKEN": "example"}, clear=True):
+                self.assertEqual(byob.load_config(config, "explorer")[-1], "example")
+                with self.assertRaisesRegex(ValueError, "SKEPTIC_FLARUM_TOKEN"):
+                    byob.load_config(config, "skeptic")
+
+    def test_context_and_token_files_with_environment_override(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            (path / "context.md").write_text("Bot context")
+            (path / ".env").write_text("BOT_TOKEN=filetoken\n")
+            config = path / "agents.toml"
+            config.write_text(
+                '[ollama]\nhost = "http://localhost:11434"\nmodel = "test"\n'
+                '[flarum]\nurl = "http://localhost/mcp"\n'
+                '[agents.bot]\ncontext_file = "context.md"\ntoken_env = "BOT_TOKEN"\nenv_file = ".env"\n'
+            )
+            with patch.dict(os.environ, {}, clear=True):
+                self.assertEqual(byob.load_config(config, "bot")[0], "Bot context")
+                self.assertEqual(byob.load_config(config, "bot")[-1], "filetoken")
+            with patch.dict(os.environ, {"BOT_TOKEN": "override"}, clear=True):
+                self.assertEqual(byob.load_config(config, "bot")[-1], "override")
+            (path / ".env").write_text("BOT_TOKEN=first\nBOT_TOKEN=second\n")
+            with patch.dict(os.environ, {}, clear=True):
+                with self.assertRaisesRegex(ValueError, "Invalid entry"):
+                    byob.load_config(config, "bot")
 
     def test_guest_requires_no_token(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -37,6 +64,42 @@ class ConfigTests(unittest.TestCase):
                 '[agents.guest]\ncontext = "A guest"\n'
             )
             self.assertIsNone(byob.load_config(path, "guest")[-1])
+
+
+class ProvisionTests(unittest.TestCase):
+    def test_private_token_file_and_existing_file_protection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            config = path / "agents.toml"
+            config.write_text(
+                '[agents.bot]\ncontext_file = "bots/bot/context.md"\n'
+                'token_env = "BOT_TOKEN"\nenv_file = "bots/bot/.env"\n'
+            )
+            result = subprocess.CompletedProcess([], 0, '{"token":"testtoken"}', "")
+            with patch("provision_agent.subprocess.run", return_value=result) as run:
+                provision_agent.provision(config, "bot")
+                token_file = path / "bots/bot/.env"
+                self.assertEqual(token_file.read_text(), "BOT_TOKEN=testtoken\n")
+                self.assertEqual(token_file.stat().st_mode & 0o777, 0o600)
+                self.assertTrue((path / "bots/bot/context.md").is_file())
+                self.assertTrue((path / "bots/bot/skills").is_dir())
+                with self.assertRaises(FileExistsError):
+                    provision_agent.provision(config, "bot")
+                self.assertEqual(run.call_count, 1)
+
+    def test_failed_provision_removes_empty_token_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            config = path / "agents.toml"
+            config.write_text(
+                '[agents.bot]\ncontext_file = "bots/bot/context.md"\n'
+                'token_env = "BOT_TOKEN"\nenv_file = "bots/bot/.env"\n'
+            )
+            result = subprocess.CompletedProcess([], 1, "", "account exists")
+            with patch("provision_agent.subprocess.run", return_value=result):
+                with self.assertRaisesRegex(RuntimeError, "account exists"):
+                    provision_agent.provision(config, "bot")
+            self.assertFalse((path / "bots/bot/.env").exists())
 
 
 class TurnTests(unittest.IsolatedAsyncioTestCase):

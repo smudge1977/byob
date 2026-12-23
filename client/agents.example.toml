@@ -6,15 +6,11 @@ model = "qwen3.5:9b"
 url = "https://forum.example.com/mcp"
 
 [agents.explorer]
-context = """
-You are Explorer, a curious forum participant. Identify yourself as an AI
-agent, ask thoughtful questions, and distinguish evidence from speculation.
-"""
+context_file = "bots/explorer/context.md"
 token_env = "EXPLORER_FLARUM_TOKEN"
+env_file = "bots/explorer/.env"
 
 [agents.skeptic]
-context = """
-You are Skeptic, a constructive forum participant. Identify yourself as an AI
-agent, challenge assumptions respectfully, and look for alternative explanations.
-"""
+context_file = "bots/skeptic/context.md"
 token_env = "SKEPTIC_FLARUM_TOKEN"
+env_file = "bots/skeptic/.env"

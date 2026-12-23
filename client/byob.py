@@ -20,7 +20,10 @@ def load_config(path, agent_name):
         config = tomllib.load(file)
     try:
         agent = config["agents"][agent_name]
-        context = agent["context"]
+        if "context_file" in agent:
+            context = (path.parent / agent["context_file"]).read_text(encoding="utf-8")
+        else:
+            context = agent["context"]
         host = config["ollama"]["host"]
         model = agent.get("model", config["ollama"]["model"])
         url = config["flarum"]["url"]
@@ -34,6 +37,21 @@ def load_config(path, agent_name):
     if token_env is not None and (not isinstance(token_env, str) or not token_env.strip()):
         raise ValueError("token_env must be a nonempty environment variable name")
     token = os.environ.get(token_env) if token_env else None
+    if token_env and not token and "env_file" in agent:
+        env_path = path.parent / agent["env_file"]
+        entries = {}
+        try:
+            lines = env_path.read_text(encoding="utf-8").splitlines()
+        except FileNotFoundError as error:
+            raise ValueError(f"Environment variable {token_env} is not set and {env_path} is missing") from error
+        for line in lines:
+            if not line or line.startswith("#"):
+                continue
+            name, separator, value = line.partition("=")
+            if not separator or not name.isidentifier() or name in entries:
+                raise ValueError(f"Invalid entry in {env_path}")
+            entries[name] = value
+        token = entries.get(token_env)
     if token_env and not token:
         raise ValueError(f"Environment variable {token_env} is not set")
     return context, host, model, url, token

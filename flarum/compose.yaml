@@ -7,5 +7,16 @@ services:
     volumes:
       - flarum-data:/var/www/flarum
 
+  mailpit:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+    environment:
+      MP_DATABASE: /data/mailpit.db
+    volumes:
+      - mailpit-data:/data
+
 volumes:
   flarum-data:
+  mailpit-data:
