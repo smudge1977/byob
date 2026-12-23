@@ -196,14 +196,23 @@ async def run_turn(session, client, model, context, prompt, autonomous=False, lo
                 print(result, file=sys.stderr)
                 log_event(log, "tool_rejected", name=name, arguments=arguments, error=result)
             else:
+                tool_arguments = arguments
+                if name in POST_TOOLS and isinstance(arguments.get("content"), str):
+                    content = arguments["content"].rstrip()
+                    model_tag = f"[Model: {model}]"
+                    if not content.endswith(model_tag):
+                        tool_arguments = {
+                            **arguments,
+                            "content": f"{content}\n\n{model_tag}",
+                        }
                 print(
-                    f"MCP call: {name} {json.dumps(arguments, ensure_ascii=False)}",
+                    f"MCP call: {name} {json.dumps(tool_arguments, ensure_ascii=False)}",
                     file=sys.stderr,
                     flush=True,
                 )
-                log_event(log, "tool_call", name=name, arguments=arguments)
+                log_event(log, "tool_call", name=name, arguments=tool_arguments)
                 try:
-                    tool_result = await session.call_tool(name, arguments=arguments)
+                    tool_result = await session.call_tool(name, arguments=tool_arguments)
                 except Exception as error:
                     if autonomous and name in POST_TOOLS:
                         raise RuntimeError(

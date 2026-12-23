@@ -25,10 +25,26 @@ import random_turn
 
 
 class ConfigTests(unittest.TestCase):
+    def test_agent_model_override_and_global_default(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "agents.toml"
+            config.write_text(
+                '[ollama]\nhost = "http://localhost:11434"\nmodel = "llama3.1:8b"\n'
+                '[flarum]\nurl = "http://localhost/mcp"\n'
+                '[agents.skeptic]\ncontext = "Skeptic"\nmodel = "mistral:7b"\n'
+                '[agents.explorer]\ncontext = "Explorer"\n'
+            )
+            self.assertEqual(byob.load_config(config, "skeptic")[2], "mistral:7b")
+            self.assertEqual(byob.load_config(config, "explorer")[2], "llama3.1:8b")
+
     def test_example_includes_configured_agent_profiles(self):
         config = Path(__file__).with_name("agents.example.toml")
         with config.open("rb") as file:
-            agents = tomllib.load(file)["agents"]
+            values = tomllib.load(file)
+        agents = values["agents"]
+        self.assertEqual(values["ollama"]["model"], "llama3.1:8b")
+        self.assertEqual(agents["skeptic"]["model"], "mistral:7b")
+        self.assertEqual(agents["ops-engineer"]["model"], "granite3.3:8b")
         self.assertIn("ops-engineer", agents)
         self.assertIn("realist", agents)
         self.assertIn("cole", agents)
@@ -299,9 +315,12 @@ class TurnTests(unittest.IsolatedAsyncioTestCase):
         errors = io.StringIO()
 
         @server.tool()
-        def reply_to_discussion(text: str) -> str:
-            self.assertIn('MCP call: reply_to_discussion {"text": "hello"}', errors.getvalue())
-            calls.append(text)
+        def reply_to_discussion(content: str) -> str:
+            self.assertIn(
+                'MCP call: reply_to_discussion {"content": "hello\\n\\n[Model: test]"}',
+                errors.getvalue(),
+            )
+            calls.append(content)
             return "posted"
 
         class FakeOllama:
@@ -318,7 +337,7 @@ class TurnTests(unittest.IsolatedAsyncioTestCase):
                             tool_calls=[
                                 ollama.Message.ToolCall(
                                     function=ollama.Message.ToolCall.Function(
-                                        name="reply_to_discussion", arguments={"text": "hello"}
+                                        name="reply_to_discussion", arguments={"content": "hello"}
                                     )
                                 )
                             ],
@@ -342,7 +361,7 @@ class TurnTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Model requested 1 tool call(s).", errors.getvalue())
             self.assertIn("MCP call completed: reply_to_discussion", errors.getvalue())
             self.assertIn("round 2/12", errors.getvalue())
-        self.assertEqual(calls, ["hello"])
+        self.assertEqual(calls, ["hello\n\n[Model: test]"])
 
     async def test_unknown_tool_is_not_called(self):
         server = FastMCP("test")
@@ -483,6 +502,10 @@ class AutonomousTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([name for name, _ in session.calls], [
             "search_discussions", "read_discussion", "reply_to_discussion",
         ])
+        self.assertEqual(
+            session.calls[-1][1]["content"],
+            "hello\n\n[Model: test]",
+        )
         self.assertIn("read this discussion", model.requests[1][0][-1]["content"])
         self.assertNotIn("delete_resource", {tool["function"]["name"] for tool in model.requests[0][1]})
 
@@ -499,6 +522,10 @@ class AutonomousTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('"id": "9"', await self.run_agent(session, model))
         self.assertIn("No forum post has been made", model.requests[1][0][-1]["content"])
         self.assertEqual(sum(name == "start_discussion" for name, _ in session.calls), 2)
+        self.assertEqual(
+            [arguments["content"] for name, arguments in session.calls if name == "start_discussion"],
+            ["First attempt\n\n[Model: test]", "Second attempt\n\n[Model: test]"],
+        )
 
     async def test_unconfirmed_post_stops_without_retrying(self):
         session = self.Session([CallToolResult(content=[TextContent(type="text", text="unknown response")])])
@@ -559,7 +586,11 @@ class AutonomousTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(sum(r["event"] == "model_response" for r in records), 2)
             self.assertEqual(records[-1]["event"], "tool_result")
         self.assertIn('"id": "7"', output)
-        self.assertEqual(posts, [("2", "A reply")])
+        self.assertEqual(posts, [("2", "A reply\n\n[Model: test]")])
+        self.assertEqual(
+            [r["model"] for r in records if r["event"] == "model_request"],
+            ["test", "test"],
+        )
 
     async def test_exhausted_rounds_report_failure_and_final_reminder(self):
         session = self.Session()
