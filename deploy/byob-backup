@@ -1,0 +1,101 @@
+#!/bin/bash
+set -Eeuo pipefail
+umask 077
+
+backup_dir=/var/backups/byob
+volume=flarum_flarum-data
+container=flarum-flarum-1
+backup_tmp=
+forum_was_running=false
+bot_stopped=false
+
+install -d -m 0755 -o root -g root /run/byob
+exec 9>/run/byob/maintenance.lock
+flock -n 9 || { echo "Another BYOB maintenance operation is running" >&2; exit 1; }
+
+cleanup() {
+    local status=$?
+    trap - EXIT
+    set +e
+    if [[ -n $backup_tmp ]]; then
+        rm -f -- "$backup_tmp" || status=1
+    fi
+    if $forum_was_running; then
+        docker start "$container" >/dev/null || status=1
+    fi
+    if $bot_stopped; then
+        if ! docker inspect --format '{{.State.Running}}' "$container" | grep -qx true; then
+            echo "Forum did not restart; leaving the bot stopped" >&2
+            status=1
+        else
+            systemctl start byob.service || status=1
+        fi
+    fi
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
+trap 'exit 129' HUP
+
+install -d -m 0700 -o root -g root "$backup_dir"
+mounted_volume=$(docker inspect --format '{{range .Mounts}}{{if eq .Name "flarum_flarum-data"}}{{.Destination}}{{end}}{{end}}' "$container")
+if [[ $mounted_volume != /var/www/flarum ]]; then
+    echo "Expected $volume to be mounted by $container" >&2
+    exit 1
+fi
+consumers=$(docker ps --filter "volume=$volume" --format '{{.Names}}')
+while IFS= read -r consumer; do
+    if [[ -n $consumer && $consumer != "$container" ]]; then
+        echo "Unexpected running volume consumer: $consumer" >&2
+        exit 1
+    fi
+done <<< "$consumers"
+
+bot_state=$(systemctl show -p ActiveState --value byob.service)
+case $bot_state in
+    active|activating|reloading)
+        systemctl stop byob.service
+        if [[ $(systemctl show -p Result --value byob.service) != success ]]; then
+            echo "Bot did not stop cleanly; leaving it stopped and skipping backup" >&2
+            exit 1
+        fi
+        bot_stopped=true
+        ;;
+    inactive|failed) ;;
+    *) echo "Unexpected bot service state: $bot_state" >&2; exit 1 ;;
+esac
+
+if [[ $(docker inspect --format '{{.State.Running}}' "$container") == true ]]; then
+    forum_was_running=true
+    docker stop --time 30 "$container" >/dev/null
+fi
+if [[ -n $(docker ps --filter "volume=$volume" --format '{{.Names}}') ]]; then
+    echo "Flarum volume is still in use; skipping backup" >&2
+    exit 1
+fi
+
+driver=$(docker volume inspect --format '{{.Driver}}' "$volume")
+mount=$(docker volume inspect --format '{{.Mountpoint}}' "$volume")
+if [[ $driver != local || ! -d $mount ]]; then
+    echo "Expected a mounted local Docker volume: $volume" >&2
+    exit 1
+fi
+
+backup_tmp=$(mktemp "$backup_dir/.flarum-XXXXXXXX.tmp")
+archive="$backup_dir/flarum-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
+if [[ -e $archive ]]; then
+    echo "Backup already exists: $archive" >&2
+    exit 1
+fi
+tar -C "$mount" -czf "$backup_tmp" .
+gzip -t "$backup_tmp"
+tar -tzf "$backup_tmp" >/dev/null
+mv -n -- "$backup_tmp" "$archive"
+backup_tmp=
+
+mapfile -t backups < <(find "$backup_dir" -maxdepth 1 -type f -name 'flarum-????????T??????Z.tar.gz' -printf '%f\n' | LC_ALL=C sort -r)
+for old in "${backups[@]:2}"; do
+    rm -- "$backup_dir/$old"
+done
+echo "Created verified backup: $archive"
