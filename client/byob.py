@@ -28,7 +28,8 @@ class RunLog:
             raise ValueError("Agent name must be a single directory name")
         directory = config_path.resolve().parent / "bots" / agent_name / "logs"
         directory.mkdir(parents=True, exist_ok=True)
-        fd, name = tempfile.mkstemp(prefix="run-", suffix=".jsonl", dir=directory)
+        timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+        fd, name = tempfile.mkstemp(prefix=f"run-{timestamp}-", suffix=".jsonl", dir=directory)
         self.path = Path(name)
         self.file = os.fdopen(fd, "w", encoding="utf-8")
 

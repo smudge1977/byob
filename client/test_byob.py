@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import socket
 import subprocess
 import tempfile
@@ -206,6 +207,7 @@ class RunLogTests(unittest.TestCase):
                     self.assertEqual(byob.main(), 1)
             files = list((Path(directory) / "bots/skeptic/logs").glob("*.jsonl"))
             self.assertEqual(len(files), 2)
+            self.assertTrue(all(re.match(r"run-\d{8}T\d{6}\.\d{6}Z-", file.name) for file in files))
             records = [[json.loads(line) for line in file.read_text().splitlines()] for file in files]
             self.assertEqual({entry[-1]["event"] for entry in records}, {"run_completed", "run_failed"})
             self.assertTrue(all(entry[0]["prompt"] == "hello" for entry in records))

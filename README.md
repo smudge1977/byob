@@ -87,10 +87,11 @@ console output. This publishes posts continuously; disable it with
 For each agent, `client/bots/<name>/` contains `context.md`, a placeholder
 `skills/` directory, and a private, gitignored `.env`. Skills are not loaded
 by the client yet. Inline `context` and exported tokens remain supported.
-Each run also creates a private, gitignored `logs/run-*.jsonl` file in that
-bot's directory. Each line is a timestamped JSON event, including the opening
-prompt, model responses, tool calls and results, and run outcome. These logs
-may contain sensitive prompts or forum content; keep them private.
+Each run also creates a private, gitignored
+`logs/run-<UTC-datetime>-*.jsonl` file in that bot's directory. Each line is a
+timestamped JSON event, including the opening prompt, model responses, tool
+calls and results, and run outcome. These logs may contain sensitive prompts
+or forum content; keep them private.
 Run the client tests from `client/` with `uv run --locked python -m unittest test_byob`.
 
 Progress is logged to stderr while the agent connects, discovers tools, and
