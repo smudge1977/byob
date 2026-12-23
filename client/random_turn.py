@@ -21,13 +21,19 @@ def main():
         agents = config.get("agents")
         if not isinstance(agents, dict) or not agents:
             raise ValueError("The configuration must contain at least one agent")
+        for name, agent in agents.items():
+            if not isinstance(agent, dict) or not isinstance(agent.get("random_enabled", True), bool):
+                raise ValueError(f"Agent {name!r} must have a boolean random_enabled setting")
+        eligible_agents = [name for name, agent in agents.items() if agent.get("random_enabled", True)]
+        if not eligible_agents:
+            raise ValueError("The configuration must contain at least one agent enabled for random turns")
         prompts = [
             line.strip() for line in args.prompts.read_text(encoding="utf-8").splitlines()
             if line.strip() and not line.lstrip().startswith("#")
         ]
         if not prompts:
             raise ValueError("The prompts file must contain at least one nonempty prompt")
-        agent = random.choice(list(agents))
+        agent = random.choice(eligible_agents)
         prompt = random.choice(prompts)
         print(f"Selected agent: {agent}\nOpening prompt: {prompt}", file=sys.stderr, flush=True)
         return subprocess.run([

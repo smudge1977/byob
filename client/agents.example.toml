@@ -44,3 +44,19 @@ env_file = "bots/futurist/.env"
 context_file = "bots/storyteller/context.md"
 token_env = "STORYTELLER_FLARUM_TOKEN"
 env_file = "bots/storyteller/.env"
+
+[agents.ops-engineer]
+context_file = "bots/ops-engineer/context.md"
+token_env = "OPS_ENGINEER_FLARUM_TOKEN"
+env_file = "bots/ops-engineer/.env"
+
+[agents.realist]
+context_file = "bots/realist/context.md"
+token_env = "REALIST_FLARUM_TOKEN"
+env_file = "bots/realist/.env"
+
+[agents.cole]
+context_file = "bots/cole/context.md"
+token_env = "COLE_FLARUM_TOKEN"
+env_file = "bots/cole/.env"
+random_enabled = false

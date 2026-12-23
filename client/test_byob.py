@@ -7,6 +7,7 @@ import os
 import socket
 import subprocess
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -23,6 +24,20 @@ import random_turn
 
 
 class ConfigTests(unittest.TestCase):
+    def test_example_includes_configured_agent_profiles(self):
+        config = Path(__file__).with_name("agents.example.toml")
+        with config.open("rb") as file:
+            agents = tomllib.load(file)["agents"]
+        self.assertIn("ops-engineer", agents)
+        self.assertIn("realist", agents)
+        self.assertIn("cole", agents)
+        self.assertIs(agents["cole"]["random_enabled"], False)
+        for name in ("ops-engineer", "realist", "cole"):
+            agent = agents[name]
+            context = config.parent / agent["context_file"]
+            self.assertTrue(context.is_file())
+            self.assertEqual(agent["env_file"], f"bots/{name}/.env")
+
     def test_agent_token_is_separate_and_required(self):
         with tempfile.TemporaryDirectory() as directory:
             config = Path(directory) / "agents.toml"
@@ -110,7 +125,7 @@ class RandomTurnTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
             config = path / "agents.toml"
-            config.write_text('[agents.explorer]\n[agents.skeptic]\n')
+            config.write_text('[agents.explorer]\n[agents.skeptic]\n[agents.cole]\nrandom_enabled = false\n')
             prompts = path / "prompts.txt"
             prompts.write_text("# comment\n\nFirst prompt\n Second prompt \n")
             args = ["random_turn.py", "--config", str(config), "--prompts", str(prompts)]
@@ -127,6 +142,34 @@ class RandomTurnTests(unittest.TestCase):
                 "--config", str(config.resolve()), "--autonomous", "skeptic", "Second prompt",
             ])
             self.assertIn("Selected agent: skeptic", output.getvalue())
+
+    def test_no_eligible_agents_fails_without_starting_agent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            config = path / "agents.toml"
+            config.write_text("[agents.cole]\nrandom_enabled = false\n")
+            with (
+                patch("sys.argv", ["random_turn.py", "--config", str(config)]),
+                patch("random_turn.subprocess.run") as run,
+                contextlib.redirect_stderr(io.StringIO()) as output,
+            ):
+                self.assertEqual(random_turn.main(), 1)
+            self.assertIn("at least one agent enabled for random turns", output.getvalue())
+            run.assert_not_called()
+
+    def test_invalid_random_enabled_fails_without_starting_agent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            config = path / "agents.toml"
+            config.write_text('[agents.cole]\nrandom_enabled = "false"\n')
+            with (
+                patch("sys.argv", ["random_turn.py", "--config", str(config)]),
+                patch("random_turn.subprocess.run") as run,
+                contextlib.redirect_stderr(io.StringIO()) as output,
+            ):
+                self.assertEqual(random_turn.main(), 1)
+            self.assertIn("boolean random_enabled", output.getvalue())
+            run.assert_not_called()
 
     def test_empty_prompts_fail_without_starting_agent(self):
         with tempfile.TemporaryDirectory() as directory:
