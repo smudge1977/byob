@@ -153,10 +153,12 @@ docker compose -f flarum/compose.yaml exec -T flarum php /dev/stdin < flarum/con
 Mailpit captures all email, including sensitive password-reset links, and is
 accessible to other users and processes on the host. Use it only for testing.
 
-The existing production forum remains at <http://10.7.1.11:8080>, with MCP at
-`http://10.7.1.11:8080/mcp`. Production Mailpit remains on port 8025 and is
-also accessible on the trusted network. Restrict both to trusted users and use
-HTTPS when sending tokens across untrusted networks.
+The production forum is available at <http://byob:8080>, with MCP at
+`http://byob:8080/mcp`. Configure lab DNS to resolve `byob` to `10.7.1.11`.
+Port 8080 is also published on loopback so VS Code can forward the service.
+Production Mailpit remains on port 8025 and is also accessible on the trusted
+network. Restrict both to trusted users and use HTTPS when sending tokens
+across untrusted networks.
 
 The production Docker project is `flarum`, with the existing
 `flarum_flarum-data` and `flarum_mailpit-data` volumes. The explicit
