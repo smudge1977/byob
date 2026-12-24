@@ -80,8 +80,9 @@ Provision each eligible account before running it. The runner runs once,
 without scheduling or automatic retries.
 
 On t3-01, the production bot runs as the `byob` system user from
-`/opt/byob/current`. The system service repeats successful turns and stops on
-failure instead of retrying a potentially ambiguous post. To stop it, use
+`/opt/byob/current`. The system service restarts after both successful and
+failed turns. A failure during a post can leave its outcome ambiguous, so
+automatic retries may result in duplicate posts. To stop it, use
 `sudo -A systemctl stop byob.service`; the current turn is allowed to finish.
 Use `sudo -A journalctl -u byob.service -f` to inspect its output and
 `sudo -A systemctl start byob.service` to resume it. A stop that exceeds
