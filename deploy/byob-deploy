@@ -38,12 +38,21 @@ if [[ -n $(git -C "$repo" status --porcelain) ]]; then
 fi
 
 previous=$(git -C "$repo" rev-parse HEAD)
-rollback=false
+forum_changed=false
+draining_bot=false
 
 rollback_deploy() {
     local status=$?
     trap - EXIT
     set +e
+    if $draining_bot; then
+        echo "Bot did not drain cleanly; leaving it stopped for manual investigation." >&2
+        exit "$status"
+    fi
+    if $forum_changed; then
+        echo "Forum extension installation began; leaving the bot stopped for manual recovery from the pre-deployment backup." >&2
+        exit "$status"
+    fi
     echo "Deployment failed; rolling back to $previous" >&2
     git -C "$repo" checkout --detach "$previous"
     runuser -u byob -- "$uv" sync --locked --project "$client"
@@ -55,7 +64,13 @@ rollback_deploy() {
 trap rollback_deploy EXIT
 
 echo "Stopping BYOB bot"
+draining_bot=true
 systemctl stop byob.service
+if [[ $(systemctl show -p Result --value byob.service) != success ]]; then
+    echo "Bot did not stop cleanly" >&2
+    exit 1
+fi
+draining_bot=false
 
 echo "Deploying $target (previous $previous)"
 git -C "$repo" checkout --detach "$target"
@@ -69,6 +84,10 @@ runuser -u byob -- "$uv" sync --locked --project "$client"
 
 echo "Building and starting production containers"
 docker compose -f "$compose" up -d --build
+
+echo "Installing and enabling BYOB Run Metrics"
+forum_changed=true
+docker compose -f "$compose" exec -T -u www-data flarum sh /opt/byob/install-byob-metrics.sh
 
 echo "Checking production HTTP endpoint"
 for attempt in 1 2 3 4 5 6; do
