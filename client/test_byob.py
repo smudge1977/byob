@@ -20,6 +20,8 @@ from mcp.shared.memory import create_connected_server_and_client_session
 from mcp.types import CallToolResult, TextContent, Tool
 
 import byob
+import compile_prompts
+import mission_plans
 import provision_agent
 import random_turn
 
@@ -138,6 +140,24 @@ class ProvisionTests(unittest.TestCase):
 
 
 class RandomTurnTests(unittest.TestCase):
+    def test_compiled_plan_is_passed_to_runner(self):
+        plan = sample_plan()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            config = path / "agents.toml"
+            config.write_text("[agents.explorer]\n")
+            prompts = path / "prompts.yml"
+            prompts.write_text(json.dumps({"schema_version": 1, "missions": [plan]}))
+            with (
+                patch("sys.argv", ["random_turn.py", "--config", str(config), "--prompts", str(prompts)]),
+                patch("random_turn.subprocess.run", return_value=subprocess.CompletedProcess([], 0)) as run,
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                self.assertEqual(random_turn.main(), 0)
+            command = run.call_args.args[0]
+            self.assertEqual(json.loads(command[command.index("--mission-json") + 1]), plan)
+            self.assertEqual(command[-1], plan["prompt"])
+
     def test_selects_configured_agent_and_prompt_and_runs_autonomously(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
@@ -206,6 +226,22 @@ class RandomTurnTests(unittest.TestCase):
 
 
 class RunLogTests(unittest.TestCase):
+    def test_compiled_prompt_and_plan_are_recorded(self):
+        async def successful(args, log):
+            self.assertEqual(args.mission, plan)
+
+        plan = sample_plan()
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "agents.toml"
+            args = ["byob.py", "--config", str(config), "--autonomous", "--mission-json",
+                    json.dumps(plan), "skeptic", plan["prompt"]]
+            with patch("sys.argv", args), patch("byob.main_async", successful), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(byob.main(), 0)
+            log = next((Path(directory) / "bots/skeptic/logs").glob("*.jsonl"))
+            start = json.loads(log.read_text().splitlines()[0])
+            self.assertEqual(start["mission_plan"], plan)
+            self.assertEqual(start["compiled_prompt"], mission_plans.plan_prompt(plan))
+
     def test_runs_create_distinct_private_jsonl_logs_and_record_failure(self):
         async def successful(args, log):
             log.write("model_response", message={"content": "done"})
@@ -520,6 +556,10 @@ class AutonomousTests(unittest.IsolatedAsyncioTestCase):
             self.response(("start_discussion", {"title": "Topic", "content": "Second attempt"})),
         ])
         self.assertIn('"id": "9"', await self.run_agent(session, model))
+        instructions = model.requests[0][0][0]["content"]
+        self.assertIn("read a relevant existing discussion when possible", instructions)
+        self.assertIn("If no relevant discussion is available", instructions)
+        self.assertIn("Do not invent references", instructions)
         self.assertIn("No forum post has been made", model.requests[1][0][-1]["content"])
         self.assertEqual(sum(name == "start_discussion" for name, _ in session.calls), 2)
         self.assertEqual(
@@ -599,6 +639,115 @@ class AutonomousTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(RuntimeError, "No forum post was confirmed"):
                 await self.run_agent(session, model)
         self.assertIn("final round", model.requests[-1][0][-1]["content"])
+
+    async def test_compiled_mission_limits_calls_even_in_same_model_response(self):
+        plan = sample_plan()
+        plan["limits"] = {"max_discussions_read": 1, "max_searches": 1, "max_model_rounds": 2}
+        session = self.Session([CallToolResult(content=[TextContent(type="text", text='{"id":"7"}')])])
+        model = self.Model([
+            self.response(
+                ("search_discussions", {"sort": "latest"}),
+                ("read_discussion", {"id": 2}),
+                ("read_discussion", {"id": 3}),
+            ),
+            self.response(("reply_to_discussion", {"discussionId": 2, "content": "hello"})),
+        ])
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            await byob.run_turn(session, model, "test", "context", plan["prompt"], True, mission=plan)
+        self.assertEqual([name for name, _ in session.calls],
+                         ["search_discussions", "read_discussion", "reply_to_discussion"])
+        self.assertTrue(any("mission limit reached" in (message.get("content") or "")
+                            for message in model.requests[1][0] if isinstance(message, dict)))
+        self.assertIn('"max_discussions_read": 1', model.requests[0][0][1]["content"])
+
+    async def test_compiled_mission_rejects_oversized_results_before_model(self):
+        plan = sample_plan()
+        session = self.Session()
+        async def large_result(name, arguments):
+            return CallToolResult(content=[TextContent(type="text", text="x" * 48001)])
+        session.call_tool = large_result
+        model = self.Model([])
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaisesRegex(RuntimeError, "context budget"):
+            await byob.run_turn(session, model, "test", "context", plan["prompt"], True, mission=plan)
+        self.assertEqual(model.requests, [])
+
+    async def test_compiled_mission_limits_model_rounds(self):
+        plan = sample_plan()
+        plan["limits"]["max_model_rounds"] = 1
+        model = self.Model([self.response(content="Thinking")])
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaisesRegex(RuntimeError, "after 1 model"):
+            await byob.run_turn(self.Session(), model, "test", "context", plan["prompt"], True, mission=plan)
+        self.assertEqual(len(model.requests), 1)
+
+
+def sample_plan():
+    return {
+        "version": 1, "prompt": "Find a discussion", "mission": "examine_assumption",
+        "steps": ["Search discussions", "Read one", "Reply and verify"],
+        "expected_tools": ["search_discussions", "read_discussion", "reply_to_discussion"],
+        "limits": mission_plans.LIMITS.copy(), "success": {"confirmed_post_id": True},
+    }
+
+
+class CompilePromptsTests(unittest.TestCase):
+    def test_cli_writes_only_after_all_prompts_compile(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            config = path / "agents.toml"
+            config.write_text('[ollama]\nhost = "http://localhost:11434"\nmodel = "test"\n')
+            prompts = path / "prompts.txt"
+            prompts.write_text("# comment\none\ntwo\n")
+            output = path / "prompts.yml"
+            output.write_text("previous")
+            args = ["compile_prompts.py", "--config", str(config), "--prompts", str(prompts),
+                    "--output", str(output)]
+            data = {"schema_version": 1, "missions": [sample_plan()]}
+            with (patch("sys.argv", args), patch("compile_prompts.ollama.Client"),
+                  patch("compile_prompts.compile_prompts", side_effect=ValueError("invalid")),
+                  contextlib.redirect_stderr(io.StringIO())):
+                self.assertEqual(compile_prompts.main(), 1)
+            self.assertEqual(output.read_text(), "previous")
+            with (patch("sys.argv", args), patch("compile_prompts.ollama.Client"),
+                  patch("compile_prompts.compile_prompts", return_value=data) as compile_all,
+                  contextlib.redirect_stdout(io.StringIO())):
+                self.assertEqual(compile_prompts.main(), 0)
+            self.assertEqual(compile_all.call_args.args[2], ["one", "two"])
+            self.assertEqual(mission_plans.load_plans(output), data["missions"])
+
+    def test_compiles_once_per_prompt_and_round_trips_yaml(self):
+        class Client:
+            def __init__(self):
+                self.requests = []
+
+            def chat(self, **kwargs):
+                self.requests.append(kwargs)
+                return ollama.ChatResponse(model="test", message=ollama.Message(
+                    role="assistant", content=json.dumps({
+                        "mission": "contribute", "steps": ["Search", "Post"],
+                        "expected_tools": ["search_discussions", "start_discussion"],
+                    }),
+                ))
+
+        client = Client()
+        data = compile_prompts.compile_prompts(client, "test", ["one", "two"])
+        self.assertEqual(len(client.requests), 2)
+        self.assertIn("read a relevant existing discussion", client.requests[0]["messages"][0]["content"])
+        self.assertEqual([plan["prompt"] for plan in data["missions"]], ["one", "two"])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "prompts.yml"
+            path.write_text(compile_prompts.yaml.safe_dump(data))
+            self.assertEqual(mission_plans.load_plans(path), data["missions"])
+
+    def test_invalid_limits_and_output_are_rejected(self):
+        plan = sample_plan()
+        plan["limits"]["max_discussions_read"] = 100
+        with self.assertRaisesRegex(ValueError, "Invalid mission limits"):
+            mission_plans.validate_plan(plan)
+        class Client:
+            def chat(self, **kwargs):
+                return ollama.ChatResponse(model="test", message=ollama.Message(role="assistant", content="bad"))
+        with self.assertRaisesRegex(ValueError, "Invalid model response"):
+            compile_prompts.compile_prompts(Client(), "test", ["one"])
 
 
 if __name__ == "__main__":
