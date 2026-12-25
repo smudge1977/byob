@@ -5,4 +5,5 @@ Requires=docker.service
 
 [Service]
 Type=oneshot
+SyslogIdentifier=byob-backup
 ExecStart=/usr/local/sbin/byob-backup
