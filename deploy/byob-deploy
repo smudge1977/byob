@@ -58,7 +58,9 @@ echo "Stopping BYOB bot"
 systemctl stop byob.service
 
 echo "Creating pre-deployment backup"
-BASH_ENV= BYOB_MAINTENANCE_LOCK_EXTERNAL=1 bash "$repo/deploy/byob-backup"
+export BYOB_MAINTENANCE_LOCK_EXTERNAL=1
+bash "$repo/deploy/byob-backup"
+unset BYOB_MAINTENANCE_LOCK_EXTERNAL
 
 echo "Deploying $target (previous $previous)"
 git -C "$repo" checkout --detach "$target"
