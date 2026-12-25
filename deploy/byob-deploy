@@ -57,13 +57,14 @@ trap rollback_deploy EXIT
 echo "Stopping BYOB bot"
 systemctl stop byob.service
 
+echo "Deploying $target (previous $previous)"
+git -C "$repo" checkout --detach "$target"
+
 echo "Creating pre-deployment backup"
 export BYOB_MAINTENANCE_LOCK_EXTERNAL=1
 bash "$repo/deploy/byob-backup"
 unset BYOB_MAINTENANCE_LOCK_EXTERNAL
 
-echo "Deploying $target (previous $previous)"
-git -C "$repo" checkout --detach "$target"
 runuser -u byob -- "$uv" sync --locked --project "$client"
 
 echo "Building and starting production containers"
