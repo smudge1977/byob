@@ -224,3 +224,27 @@ that the installed unit and drain wrapper are compatible with that commit;
 they are installed separately. This does not roll back Flarum or its data.
 Do not run the old user service and the system service at the same time.
 
+## Deterministic production deployment
+
+The `byob` host runs a self-hosted GitHub Actions runner as the dedicated
+`github-runner` system account, registered with the labels `self-hosted` and
+`byob`. It does not run as the `byob` application account. A merge to `main`
+triggers `.github/workflows/deploy-production.yml`. The workflow deploys the
+merge commit and can also be started manually through GitHub Actions.
+
+The runner may execute only the deployment entrypoint and must not receive
+production forum tokens or bot environment files. Configure passwordless
+`sudo` for this command only:
+
+```text
+github-runner ALL=(root) NOPASSWD: /usr/bin/install -m 0755 * /opt/byob/bin/byob-deploy
+github-runner ALL=(root) NOPASSWD: /opt/byob/bin/byob-deploy *
+```
+
+The entrypoint uses `/run/byob/maintenance.lock`, stops the bot, creates and
+verifies the existing Flarum backup, fetches and checks out the commit already
+contained in `main`, updates the locked Python environment, rebuilds and
+starts the production Compose project, checks HTTP health, and restarts the
+bot. If deployment fails, it restores the previous checkout and Python
+environment and starts the bot again.
+

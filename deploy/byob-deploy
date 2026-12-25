@@ -1,0 +1,92 @@
+#!/bin/bash
+set -Eeuo pipefail
+
+repo=/opt/byob/current
+client=$repo/client
+compose=$repo/flarum/compose.production.yaml
+uv=/opt/byob/bin/uv
+lock_dir=/run/byob
+
+if [[ $EUID -ne 0 ]]; then
+    echo "byob-deploy must run as root" >&2
+    exit 1
+fi
+
+if [[ $# -ne 1 ]]; then
+    echo "Usage: byob-deploy <commit-sha>" >&2
+    exit 2
+fi
+
+install -d -m 0755 -o root -g root "$lock_dir"
+exec 9>/run/byob/maintenance.lock
+flock -n 9 || {
+    echo "Another BYOB maintenance operation is running" >&2
+    exit 1
+}
+
+requested=$1
+git -C "$repo" fetch origin --prune
+target=$(git -C "$repo" rev-parse "$requested^{commit}")
+if ! git -C "$repo" merge-base --is-ancestor "$target" origin/main; then
+    echo "Refusing to deploy commit not contained in origin/main: $target" >&2
+    exit 1
+fi
+
+if [[ -n $(git -C "$repo" status --porcelain) ]]; then
+    echo "Refusing to deploy with changes in $repo" >&2
+    exit 1
+fi
+
+previous=$(git -C "$repo" rev-parse HEAD)
+rollback=false
+
+rollback_deploy() {
+    local status=$?
+    trap - EXIT
+    set +e
+    echo "Deployment failed; rolling back to $previous" >&2
+    git -C "$repo" checkout --detach "$previous"
+    runuser -u byob -- "$uv" sync --locked --project "$client"
+    docker compose -f "$compose" up -d --build
+    systemctl start byob.service
+    echo "Rollback complete" >&2
+    exit "$status"
+}
+trap rollback_deploy EXIT
+
+echo "Stopping BYOB bot"
+systemctl stop byob.service
+
+echo "Creating pre-deployment backup"
+BYOB_MAINTENANCE_LOCK_EXTERNAL=1 "$repo/deploy/byob-backup"
+
+echo "Deploying $target (previous $previous)"
+git -C "$repo" checkout --detach "$target"
+runuser -u byob -- "$uv" sync --locked --project "$client"
+
+echo "Building and starting production containers"
+docker compose -f "$compose" up -d --build
+
+echo "Checking production HTTP endpoint"
+for attempt in 1 2 3 4 5 6; do
+    if curl --fail --silent --show-error --max-time 10 -o /dev/null http://127.0.0.1:8080/; then
+        echo "HTTP health check passed"
+        break
+    fi
+    if [[ $attempt == 6 ]]; then
+        echo "Production HTTP health check failed" >&2
+        exit 1
+    fi
+    sleep 5
+done
+
+echo "Starting BYOB bot"
+systemctl start byob.service
+
+if [[ $(systemctl is-active byob.service) != active ]]; then
+    echo "BYOB bot did not remain active" >&2
+    exit 1
+fi
+
+echo "Deployment complete: $target"
+trap - EXIT
