@@ -1,0 +1,20 @@
+{
+  "name": "byob/run-metrics",
+  "description": "Associate BYOB runs with forum posts",
+  "type": "flarum-extension",
+  "require": {
+    "flarum/core": "^2.1",
+    "flarum/mcp": "^2.1"
+  },
+  "autoload": {
+    "psr-4": {
+      "Byob\\RunMetrics\\": "src/"
+    }
+  },
+  "extra": {
+    "flarum-extension": {
+      "title": "BYOB Run Metrics",
+      "category": "feature"
+    }
+  }
+}

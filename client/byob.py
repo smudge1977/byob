@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import tomllib
 from datetime import datetime, timezone
 from pathlib import Path
@@ -35,11 +36,40 @@ class RunLog:
         fd, name = tempfile.mkstemp(prefix=f"run-{timestamp}-", suffix=".jsonl", dir=directory)
         self.path = Path(name)
         self.file = os.fdopen(fd, "w", encoding="utf-8")
+        self.usage = []
+        self.completed = False
 
     def write(self, event, **details):
         record = {"timestamp": datetime.now(timezone.utc).isoformat(), "event": event, **details}
         self.file.write(json.dumps(record, ensure_ascii=False) + "\n")
         self.file.flush()
+        if event == "model_response":
+            self.usage.append(details.get("metrics", {}))
+
+    def usage_summary(self):
+        counts = {}
+        for field in ("prompt_eval_count", "eval_count"):
+            values = [metrics.get(field) for metrics in self.usage]
+            counts[field] = (
+                sum(values) if values and all(
+                    isinstance(value, int) and not isinstance(value, bool) and value >= 0
+                    for value in values
+                ) else None
+            )
+        counts["total_tokens"] = (
+            counts["prompt_eval_count"] + counts["eval_count"]
+            if counts["prompt_eval_count"] is not None and counts["eval_count"] is not None else None
+        )
+        return {"model_requests": len(self.usage), **counts}
+
+    def write_summary(self):
+        self.write("usage_summary", **self.usage_summary())
+
+    def finish(self):
+        if not self.completed:
+            self.write_summary()
+            self.write("run_completed")
+            self.completed = True
 
     def close(self):
         self.file.close()
@@ -48,6 +78,13 @@ class RunLog:
 def log_event(log, event, **details):
     if log is not None:
         log.write(event, **details)
+
+
+def message_json_bytes(messages):
+    def serialize(value):
+        return value.model_dump(mode="json", exclude_none=True)
+
+    return len(json.dumps(messages, ensure_ascii=False, default=serialize).encode("utf-8"))
 
 
 def load_config(path, agent_name):
@@ -103,6 +140,48 @@ async def list_all_tools(session):
             return tools
 
 
+def tool_payload(result):
+    if result.structuredContent is not None:
+        return result.structuredContent
+    if len(result.content) == 1 and result.content[0].type == "text":
+        try:
+            return json.loads(result.content[0].text)
+        except json.JSONDecodeError:
+            return None
+    return None
+
+
+async def confirmed_post(session, name, arguments, result, log):
+    payload = tool_payload(result)
+    if not isinstance(payload, dict) or not payload.get("id"):
+        raise RuntimeError(
+            "Forum post may have been created, but the response did not confirm an ID; "
+            "check the forum before retrying."
+        )
+    discussion_id = str(payload["id"] if name == "start_discussion" else arguments["discussionId"])
+    post_id = None if name == "start_discussion" else str(payload["id"])
+    log_event(log, "post_confirmed", discussion_id=discussion_id, post_id=post_id)
+    if post_id is None and log is not None:
+        try:
+            lookup = await session.call_tool("read_discussion", arguments={"id": discussion_id, "limit": 1})
+        except Exception as error:
+            raise RuntimeError(
+                "The discussion was created, but its first post could not be looked up; "
+                "check the forum before retrying."
+            ) from error
+        data = tool_payload(lookup)
+        posts = data.get("posts") if isinstance(data, dict) else None
+        if lookup.isError or not isinstance(posts, list) or not posts or not isinstance(posts[0], dict) \
+                or posts[0].get("number") != 1 or not posts[0].get("id"):
+            raise RuntimeError(
+                "The discussion was created, but its first post ID was not confirmed; "
+                "check the forum before retrying."
+            )
+        post_id = str(posts[0]["id"])
+        log_event(log, "post_identified", discussion_id=discussion_id, post_id=post_id)
+    return payload, post_id
+
+
 async def run_turn(session, client, model, context, prompt, autonomous=False, log=None, mission=None):
     if mission is not None:
         validate_plan(mission)
@@ -112,6 +191,8 @@ async def run_turn(session, client, model, context, prompt, autonomous=False, lo
     mcp_tools = await list_all_tools(session)
     log_event(log, "tools_discovered", tools=[tool.name for tool in mcp_tools])
     print(f"Found {len(mcp_tools)} forum tools.", file=sys.stderr, flush=True)
+    metadata_available = any(tool.name == "record_byob_run" for tool in mcp_tools)
+    mcp_tools = [tool for tool in mcp_tools if tool.name != "record_byob_run"]
     if autonomous:
         allowed = MISSION_TOOLS if mission else AUTONOMOUS_READ_TOOLS | POST_TOOLS
         mcp_tools = [tool for tool in mcp_tools if tool.name in allowed]
@@ -143,6 +224,7 @@ async def run_turn(session, client, model, context, prompt, autonomous=False, lo
     ]
 
     read_discussions = set()
+    created_posts = []
     read_counts = {"search_discussions": 0, "read_discussion": 0}
     read_bytes = 0
     max_rounds = mission["limits"]["max_model_rounds"] if mission else MAX_TOOL_ROUNDS
@@ -192,10 +274,21 @@ async def run_turn(session, client, model, context, prompt, autonomous=False, lo
             file=sys.stderr,
             flush=True,
         )
-        log_event(log, "model_request", model=model, round=round_number)
+        if log is not None:
+            log_event(
+                log, "model_request", model=model, round=round_number,
+                messages_json_bytes=message_json_bytes(messages),
+            )
+        started = time.monotonic()
         response = await client.chat(model=model, messages=messages, tools=tools)
+        elapsed_ms = round((time.monotonic() - started) * 1000)
         message = response.message
-        log_event(log, "model_response", round=round_number, message=message.model_dump(mode="json", exclude_none=True))
+        log_event(
+            log, "model_response", round=round_number,
+            message=message.model_dump(mode="json", exclude_none=True),
+            metrics=response.model_dump(mode="json", exclude={"message"}, exclude_none=True),
+            elapsed_ms=elapsed_ms,
+        )
         messages.append(message)
         if not message.tool_calls:
             if autonomous:
@@ -206,7 +299,7 @@ async def run_turn(session, client, model, context, prompt, autonomous=False, lo
                 continue
             print("Agent turn complete.", file=sys.stderr, flush=True)
             print(message.content or "(No response from the model.)")
-            return
+            return created_posts
 
         print(f"Model requested {len(message.tool_calls)} tool call(s).", file=sys.stderr, flush=True)
         for call in message.tool_calls:
@@ -230,14 +323,13 @@ async def run_turn(session, client, model, context, prompt, autonomous=False, lo
                 tool_arguments = arguments
                 if mission and name in read_counts:
                     read_counts[name] += 1
-                if name in POST_TOOLS and isinstance(arguments.get("content"), str):
-                    content = arguments["content"].rstrip()
-                    model_tag = f"[Model: {model}]"
-                    if not content.endswith(model_tag):
-                        tool_arguments = {
-                            **arguments,
-                            "content": f"{content}\n\n{model_tag}",
-                        }
+                if name in POST_TOOLS and log is not None and not metadata_available:
+                    raise RuntimeError(
+                        "The forum does not offer record_byob_run; install and enable the BYOB "
+                        "metrics extension before posting."
+                    )
+                if name == "start_discussion" and log is not None and "read_discussion" not in available:
+                    raise RuntimeError("The forum must offer read_discussion to identify a new discussion's first post.")
                 print(
                     f"MCP call: {name} {json.dumps(tool_arguments, ensure_ascii=False)}",
                     file=sys.stderr,
@@ -247,7 +339,7 @@ async def run_turn(session, client, model, context, prompt, autonomous=False, lo
                 try:
                     tool_result = await session.call_tool(name, arguments=tool_arguments)
                 except Exception as error:
-                    if autonomous and name in POST_TOOLS:
+                    if name in POST_TOOLS and (autonomous or log is not None):
                         raise RuntimeError(
                             "Forum post outcome is unknown because the request failed; "
                             "check the forum before retrying."
@@ -259,7 +351,7 @@ async def run_turn(session, client, model, context, prompt, autonomous=False, lo
                 try:
                     log_event(log, "tool_result", name=name, result=tool_result.model_dump(mode="json", exclude_none=True))
                 except OSError as error:
-                    if autonomous and name in POST_TOOLS:
+                    if name in POST_TOOLS and (autonomous or log is not None):
                         raise RuntimeError(
                             "Could not log the post result; the post may have been created. "
                             "Check the forum before retrying."
@@ -270,21 +362,20 @@ async def run_turn(session, client, model, context, prompt, autonomous=False, lo
                     print(f"MCP tool {name!r} failed: {result}", file=sys.stderr)
                 elif autonomous and name == "read_discussion":
                     read_discussions.add(str(arguments.get("id")))
-                elif autonomous and name in POST_TOOLS:
-                    payload = tool_result.structuredContent
-                    if payload is None and len(tool_result.content) == 1 and tool_result.content[0].type == "text":
-                        try:
-                            payload = json.loads(tool_result.content[0].text)
-                        except json.JSONDecodeError:
-                            pass
-                    if not isinstance(payload, dict) or not payload.get("id"):
+                elif name in POST_TOOLS and (autonomous or log is not None):
+                    try:
+                        payload, post_id = await confirmed_post(session, name, arguments, tool_result, log)
+                    except OSError as error:
                         raise RuntimeError(
-                            "Forum post may have been created, but the response did not confirm an ID; "
-                            "check the forum before retrying."
-                        )
-                    print("Forum post created.", file=sys.stderr, flush=True)
-                    print(json.dumps(payload, ensure_ascii=False))
-                    return
+                            "Could not log the confirmed post; the post was created. "
+                            "Check the forum before retrying."
+                        ) from error
+                    if post_id is not None:
+                        created_posts.append(post_id)
+                    if autonomous:
+                        print("Forum post created.", file=sys.stderr, flush=True)
+                        print(json.dumps(payload, ensure_ascii=False))
+                        return created_posts
             messages.append({"role": "tool", "tool_name": name, "content": result})
 
     if autonomous:
@@ -302,7 +393,32 @@ async def main_async(args, log=None):
                 await session.initialize()
                 log_event(log, "forum_connected")
                 print("Forum connected.", file=sys.stderr, flush=True)
-                await run_turn(session, ollama.AsyncClient(host=host), model, context, args.prompt, args.autonomous, log, getattr(args, "mission", None))
+                posts = await run_turn(
+                    session, ollama.AsyncClient(host=host), model, context, args.prompt,
+                    args.autonomous, log, getattr(args, "mission", None),
+                )
+                if log is not None and posts:
+                    summary = log.usage_summary()
+                    for post_id in posts:
+                        try:
+                            result = await session.call_tool("record_byob_run", arguments={
+                                "postId": post_id, "model": model, "prompt": args.prompt,
+                                "logName": log.path.name,
+                                "inputTokens": summary["prompt_eval_count"],
+                                "outputTokens": summary["eval_count"],
+                                "totalTokens": summary["total_tokens"],
+                            })
+                        except Exception as error:
+                            raise RuntimeError(
+                                f"Post {post_id} was created, but publishing its run metadata failed; "
+                                "check the forum before retrying."
+                            ) from error
+                        payload = tool_payload(result)
+                        if result.isError or not isinstance(payload, dict) or str(payload.get("postId")) != post_id:
+                            raise RuntimeError(
+                                f"Post {post_id} was created, but its run metadata was not confirmed; "
+                                "check the forum before retrying."
+                            )
 
 
 def main():
@@ -326,7 +442,7 @@ def main():
             details["compiled_prompt"] = plan_prompt(args.mission)
         log.write("run_started", **details)
         asyncio.run(main_async(args, log))
-        log.write("run_completed")
+        log.finish()
     except (OSError, ValueError, RuntimeError, httpx.HTTPError, ollama.ResponseError) as error:
         if log is not None:
             try:
