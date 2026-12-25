@@ -21,3 +21,6 @@ RUN curl -fsSL -o /tmp/flarum.tar.gz \
     && sed -i 's|/var/www/html|/var/www/flarum/public|g' /etc/apache2/sites-available/000-default.conf \
     && printf '<Directory /var/www/flarum/public>\n    AllowOverride All\n    Require all granted\n</Directory>\n' > /etc/apache2/conf-available/flarum.conf \
     && a2enconf flarum
+
+COPY byob-metrics /opt/byob/run-metrics
+COPY install-byob-metrics.sh /opt/byob/install-byob-metrics.sh

@@ -1,1 +1,4 @@
 *
+!byob-metrics/
+!byob-metrics/**
+!install-byob-metrics.sh

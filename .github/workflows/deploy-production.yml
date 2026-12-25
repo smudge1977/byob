@@ -1,0 +1,32 @@
+name: Deploy production
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: byob-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to byob
+    runs-on: [self-hosted, byob]
+    permissions:
+      contents: read
+
+    steps:
+      - name: Verify runner
+        run: |
+          test "$(hostname)" = "byob"
+          test -d /opt/byob/current
+
+      - name: Check out deployment files
+        uses: actions/checkout@v4
+
+      - name: Deploy merged commit
+        run: |
+          sudo install -m 0755 "${GITHUB_WORKSPACE}/deploy/byob-deploy" /opt/byob/bin/byob-deploy
+          sudo /opt/byob/bin/byob-deploy "${GITHUB_SHA}"

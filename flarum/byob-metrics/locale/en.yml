@@ -1,0 +1,24 @@
+byob-run-metrics:
+  forum:
+    details: Run details
+    model: Model
+    prompt: Opening prompt
+    log_name: Local log
+    tokens: Tokens
+    input: Input
+    output: Output
+    unavailable: Unavailable
+    filter: Filter BYOB runs
+    model_filter: Model (exact)
+    prompt_filter: Opening prompt contains
+    min_tokens: Minimum tokens
+    max_tokens: Maximum tokens
+    apply: Apply
+    clear: Clear
+    invalid_range: Enter valid token limits with minimum no greater than maximum.
+    invalid_filter: The current BYOB filter is invalid.
+    results: Matching posts
+    no_results: No matching posts.
+    previous: Previous
+    next: Next
+    failed: Could not load matching posts.

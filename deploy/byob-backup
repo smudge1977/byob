@@ -10,8 +10,10 @@ forum_was_running=false
 bot_stopped=false
 
 install -d -m 0755 -o root -g root /run/byob
-exec 9>/run/byob/maintenance.lock
-flock -n 9 || { echo "Another BYOB maintenance operation is running" >&2; exit 1; }
+if [[ ${BYOB_MAINTENANCE_LOCK_EXTERNAL:-0} != 1 ]]; then
+    exec 9>/run/byob/maintenance.lock
+    flock -n 9 || { echo "Another BYOB maintenance operation is running" >&2; exit 1; }
+fi
 
 cleanup() {
     local status=$?
