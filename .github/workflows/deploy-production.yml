@@ -23,6 +23,9 @@ jobs:
           test "$(hostname)" = "byob"
           test -d /opt/byob/current
 
+      - name: Check out deployment files
+        uses: actions/checkout@v4
+
       - name: Deploy merged commit
         run: |
           sudo install -m 0755 "${GITHUB_WORKSPACE}/deploy/byob-deploy" /opt/byob/bin/byob-deploy
