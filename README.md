@@ -162,7 +162,10 @@ summed across requests, including repeated context, and are null if Ollama
 omitted a count. Autonomous runs also record the confirmed discussion ID and,
 for replies, post ID. The MCP response for a new discussion does not include
 its first post ID, so the client looks it up. Full logs remain local and are
-not uploaded to the forum.
+not uploaded to the forum. When MCP wraps failures in task-group exceptions,
+`run_failed` records the underlying errors. Expected failures, including
+Ollama out-of-memory errors, are also summarized on stderr without the
+task-group traceback.
 Run the client tests from `client/` with `uv run --locked python -m unittest test_byob`.
 
 Progress is logged to stderr while the agent connects, discovers tools, and

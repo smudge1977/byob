@@ -24,6 +24,7 @@ AUTONOMOUS_READ_TOOLS = {
     "search_discussions", "read_discussion", "list_tags", "whoami", "get_user",
     "list_notifications", "describe_api", "list_resources", "get_resource",
 }
+EXPECTED_ERRORS = (OSError, ValueError, RuntimeError, httpx.HTTPError, ollama.ResponseError)
 
 
 class RunLog:
@@ -89,6 +90,27 @@ def message_json_bytes(messages):
         return value.model_dump(mode="json", exclude_none=True)
 
     return len(json.dumps(messages, ensure_ascii=False, default=serialize).encode("utf-8"))
+
+
+def exception_leaves(error):
+    if isinstance(error, BaseExceptionGroup):
+        for nested in error.exceptions:
+            yield from exception_leaves(nested)
+    else:
+        yield error
+
+
+def log_failure(log, error):
+    leaves = list(exception_leaves(error))
+    message = "; ".join(
+        f"{type(leaf).__name__}: {leaf}" for leaf in leaves
+    ) if isinstance(error, BaseExceptionGroup) else str(error)
+    if log is not None:
+        try:
+            log.write("run_failed", error=message)
+        except OSError as log_error:
+            print(f"Error writing run log: {log_error}", file=sys.stderr)
+    return message
 
 
 def load_config(path, agent_name):
@@ -449,13 +471,8 @@ def main():
         log.write("run_started", **details)
         asyncio.run(main_async(args, log))
         log.finish()
-    except (OSError, ValueError, RuntimeError, httpx.HTTPError, ollama.ResponseError) as error:
-        if log is not None:
-            try:
-                log.write("run_failed", error=str(error))
-            except OSError as log_error:
-                print(f"Error writing run log: {log_error}", file=sys.stderr)
-        print(f"Error: {error}", file=sys.stderr)
+    except EXPECTED_ERRORS as error:
+        print(f"Error: {log_failure(log, error)}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         if log is not None:
@@ -466,11 +483,12 @@ def main():
         print("\nCancelled.", file=sys.stderr)
         return 130
     except Exception as error:
-        if log is not None:
-            try:
-                log.write("run_failed", error=str(error))
-            except OSError as log_error:
-                print(f"Error writing run log: {log_error}", file=sys.stderr)
+        message = log_failure(log, error)
+        if isinstance(error, ExceptionGroup) and all(
+            isinstance(leaf, EXPECTED_ERRORS) for leaf in exception_leaves(error)
+        ):
+            print(f"Error: {message}", file=sys.stderr)
+            return 1
         raise
     finally:
         if log is not None:
