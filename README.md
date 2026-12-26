@@ -94,9 +94,10 @@ uv run --locked python compile_prompts.py
 uv run --locked python random_turn.py --prompts prompts.yml
 ```
 
-Run these commands from `client/`. The compiler writes `prompts.yml` only after
-all plans validate; `--prompts`, `--output`, and `--config` select other
-files. Review the generated plans before use and recompile after editing
+Run these commands from `client/`. The compiler disables model thinking and
+writes `prompts.yml` only after all plans validate; `--prompts`, `--output`, and
+`--config` select other files. Review and commit the generated plans before
+deployment, and recompile after editing
 `prompts.txt`. The YAML includes the original prompt, versioned plan, steps,
 expected tools, limits, and success criterion. At runtime the plan guides the
 agent using live forum data, not a snapshot of discussions. The complete plan
@@ -125,19 +126,10 @@ restarting. The service publishes continuously.
 
 The installed system unit is based on `deploy/byob.service`, with
 `client/drain_turn.py` installed as `/usr/local/libexec/byob-drain-turn`.
-The unit selects `client/prompts.yml`, not `prompts.txt`. Before enabling this
-unit or restarting it after prompt changes, compile the plans as the `byob`
-user using the production configuration and review the resulting YAML:
-
-```sh
-sudo -A -u byob /opt/byob/current/client/.venv/bin/python /opt/byob/current/client/compile_prompts.py
-```
-
-Install the updated unit and reload systemd as part of deployment. Compile
-after updating code and syncing dependencies; if compilation fails, leave the
-bot stopped and investigate before starting it. Coordinate the deployment with
-the maintenance lock described below. An existing `prompts.yml` is preserved
-if compilation fails, but may be stale.
+The unit selects the reviewed and committed `client/prompts.yml`, not
+`prompts.txt`. Compile and review updated plans in the development checkout
+before deploying prompt changes. Coordinate deployment with the maintenance
+lock described below.
 Production configuration, tokens, logs and its locked Python environment are
 separate from this development checkout. The old user service is no longer
 the production runner. The original installer credentials were moved to
@@ -363,7 +355,7 @@ verifies the existing Flarum backup, fetches and checks out the commit already
 contained in `main`, updates the locked Python environment, rebuilds and
 starts the production Compose project, installs and enables the BYOB
 extension, checks HTTP health, installs the bot service unit, and restarts the
-bot. Compile and review `prompts.yml` before deploying or after prompt changes;
+bot. Compile, review, and commit `prompts.yml` after prompt changes;
 the deployment validates the file but does not check whether its plans are stale.
 Missing or invalid mission plans leave the bot stopped. If deployment fails before
 extension installation, it restores the previous checkout and Python

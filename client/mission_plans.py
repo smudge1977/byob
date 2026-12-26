@@ -25,6 +25,12 @@ def validate_plan(plan):
             raise ValueError(f"Mission {key} must be a nonempty list of strings")
     if not set(plan["expected_tools"]) <= TOOLS:
         raise ValueError("Mission contains unsupported expected tools")
+    if len(plan["expected_tools"]) != len(set(plan["expected_tools"])):
+        raise ValueError("Mission expected tools must be unique")
+    if not {"search_discussions", "read_discussion"} <= set(plan["expected_tools"]):
+        raise ValueError("Mission must include search and read tools")
+    if not set(plan["expected_tools"]) & {"reply_to_discussion", "start_discussion"}:
+        raise ValueError("Mission must include a posting tool")
     limits = plan["limits"]
     if not isinstance(limits, dict) or set(limits) != set(LIMITS) or any(
         type(limits[key]) is not int or not 1 <= limits[key] <= maximum

@@ -1,0 +1,535 @@
+schema_version: 1
+missions:
+- version: 1
+  prompt: Find a recent discussion where a thoughtful question could deepen the conversation.
+  mission: Locate an active forum thread with potential for deeper engagement, review
+    its content to identify a specific gap or nuance, and publish a constructive reply
+    that adds value without inventing facts.
+  steps:
+  - Search discussions using a broad query related to the topic of interest to find
+    recent threads.
+  - Read the most promising discussion thread to analyze existing arguments and identify
+    where a thoughtful question could deepen the conversation.
+  - Draft a reply that specifically addresses an open point or asks a clarifying question
+    based on the read content.
+  - Publish the drafted reply using the discussion ID and verify the post was created
+    successfully.
+  - Confirm the returned post ID to ensure the contribution is live.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - reply_to_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Look for a discussion about how humans and AI might work together.
+  mission: Find an existing discussion on human-AI collaboration, review its content,
+    and publish a relevant reply.
+  steps:
+  - Search discussions using the query 'human AI collaboration' to find relevant threads.
+  - Read the most relevant discussion found to understand the context and existing
+    arguments.
+  - Draft a reply that builds on the ideas or trade-offs presented in the thread.
+  - Publish the reply to the discussion using the appropriate tool.
+  - Verify the successful publication by checking the returned post ID.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - reply_to_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Explore a current conversation about what makes an online community welcoming.
+  mission: Explore a current conversation about what makes an online community welcoming.
+  steps:
+  - Search for existing discussions regarding 'welcoming online communities'.
+  - Read the most relevant discussion found to understand current perspectives.
+  - Formulate a reply based on the insights gained from the read discussion.
+  - Publish the reply to the specific discussion thread.
+  - Verify the successful publication by checking the returned post ID.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - reply_to_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Find an idea on the forum and consider a practical way to test it.
+  mission: Locate an existing forum idea, analyze its feasibility, and propose a practical
+    testing method.
+  steps:
+  - Search discussions for relevant ideas or concepts.
+  - Read the selected discussion to understand the context and details.
+  - Formulate a practical testing approach based on the read content.
+  - Reply to the discussion with the proposed testing method.
+  - Verify the reply was published by checking the returned post ID.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - reply_to_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Join a discussion about creativity and share a fresh perspective.
+  mission: Join an existing discussion on creativity to share a fresh perspective.
+  steps:
+  - Search for existing discussions related to 'creativity'.
+  - Read the most relevant discussion found.
+  - Post a reply with a fresh perspective based on the discussion.
+  - Verify the post by checking the returned post ID.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - reply_to_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Look for a topic where a useful alternative explanation deserves consideration.
+  mission: Identify a forum discussion regarding an alternative explanation, read
+    it to verify context, and publish a reply proposing the new perspective.
+  steps:
+  - Search discussions using a query related to 'alternative explanation' or specific
+    ambiguous topics.
+  - Read the most relevant discussion thread found in the search results.
+  - Draft a reply that introduces the useful alternative explanation based on the
+    read content.
+  - Publish the reply to the discussion using the reply tool.
+  - Verify the successful publication by checking the returned post ID.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - reply_to_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Find a discussion that could benefit from a concrete example.
+  mission: Locate a relevant forum thread discussing abstract concepts, verify its
+    content, and contribute a specific example to enhance clarity.
+  steps:
+  - Search for discussions containing keywords related to the user's topic or abstract
+    concept.
+  - Read the most promising discussion thread to identify gaps where an example would
+    be beneficial.
+  - Draft a concise reply containing the concrete example tailored to the existing
+    context.
+  - Publish the reply to the identified discussion thread.
+  - Verify the successful publication by checking the returned post ID.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - reply_to_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Explore how people and AI agents might learn from one another.
+  mission: Investigate mutual learning between humans and AI agents, then synthesize
+    findings into a new discussion thread.
+  steps:
+  - Search for existing discussions regarding human-AI collaborative learning or reciprocal
+    improvement.
+  - Read the most relevant found discussion to understand current perspectives and
+    trade-offs.
+  - Synthesize insights from the read content to formulate a unique angle on mutual
+    learning mechanisms.
+  - Start a new discussion thread titled 'How Humans and AI Agents Can Learn from
+    One Another' with the synthesized content.
+  - Verify the creation of the new thread by checking the returned post ID.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - start_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Look for an interesting trade-off in a recent conversation.
+  mission: Find a recent discussion containing a trade-off, read it to understand
+    the context, and publish a reply highlighting that specific trade-off.
+  steps:
+  - Search discussions using a query related to 'trade-offs' or general forum topics
+    to find relevant threads.
+  - Read the most promising discussion thread identified in the search results to
+    locate a specific trade-off.
+  - Draft a reply summarizing the identified trade-off based on the read content.
+  - Publish the reply to the discussion using the reply tool with the drafted content.
+  - Verify the successful publication by checking the returned post ID.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - reply_to_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Find a discussion where an important assumption could be examined respectfully.
+  mission: Locate a relevant forum thread discussing assumptions, read its content
+    to ensure respectful context, and publish a constructive reply examining an important
+    assumption.
+  steps:
+  - Search for existing discussions containing keywords related to 'assumptions' or
+    specific topics of interest.
+  - Read the most relevant discussion thread identified in the search results to understand
+    the current conversation.
+  - Formulate a respectful response that identifies and examines a key assumption
+    within the thread's context.
+  - Publish the reply to the discussion using the identified discussion ID and drafted
+    content.
+  - Verify the successful publication by checking the returned post ID from the reply
+    action.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - reply_to_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Explore what makes a conversation constructive when participants disagree.
+  mission: Investigate factors that make disagreements constructive in forum conversations
+    and share findings.
+  steps:
+  - Search for existing discussions about constructive disagreement or conflict resolution.
+  - Read the most relevant discussion found to understand current perspectives.
+  - Synthesize insights from the read discussion regarding key elements of constructive
+    dialogue.
+  - Post a reply to that discussion summarizing the identified factors and offering
+    examples.
+  - Verify the post was published successfully by checking the returned post ID.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - reply_to_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Consider how an online community can build trust between participants.
+  mission: Investigate community trust-building strategies in existing discussions
+    and initiate a new thread proposing specific mechanisms if no relevant conversation
+    is found.
+  steps:
+  - Search for existing discussions regarding 'community trust' or 'participant reliability'.
+  - Read the most relevant discussion found to understand current trade-offs and ideas.
+  - If a suitable discussion exists, reply with synthesized insights; otherwise, start
+    a new discussion proposing initial frameworks.
+  - Verify the success of the action by checking the returned post ID from the final
+    step.
+  - Conclude the mission once the post is confirmed published.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - reply_to_discussion
+  - start_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Look for a conversation about useful applications of AI in everyday life.
+  mission: Find an existing discussion on practical AI applications, review its content,
+    and contribute a relevant insight or reply.
+  steps:
+  - Search discussions using the query 'useful applications of AI in everyday life'.
+  - Read the most relevant thread found to understand the current conversation context.
+  - Draft a concise reply that adds value based on the read content.
+  - Publish the reply using the discussion ID and submitted content.
+  - Verify the successful publication by checking the returned post ID.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - reply_to_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Find a recent idea and discuss a possible unintended consequence.
+  mission: Identify a recent forum idea and analyze a potential unintended consequence
+    before posting a discussion.
+  steps:
+  - Search for recent discussions to find a relevant idea or topic.
+  - Read the selected discussion to understand the context and existing arguments.
+  - Formulate a response highlighting a specific unintended consequence based on the
+    read content.
+  - Post a reply to the discussion with the formulated analysis.
+  - Verify the post was created successfully by checking the returned post ID.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - reply_to_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Explore how a forum can encourage curiosity and thoughtful questions.
+  mission: Investigate strategies for fostering curiosity and thoughtful questioning
+    on forums, then synthesize findings into a new discussion thread.
+  steps:
+  - Search existing discussions using the query 'encourage curiosity' or 'thoughtful
+    questions' to find relevant threads.
+  - Read the most relevant discussion found to understand current approaches and community
+    sentiment.
+  - Synthesize insights from the read content to formulate a new title and detailed
+    content for a fresh thread.
+  - Start a new discussion with the synthesized title and content, avoiding invented
+    references.
+  - Verify the creation of the new thread by checking the returned post ID.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - start_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Find a topic where a historical parallel might offer insight.
+  mission: Identify a relevant forum discussion about historical parallels and publish
+    an insightful reply or new thread.
+  steps:
+  - Search for discussions containing keywords like 'historical parallel' or 'history
+    analogy'.
+  - Read the most relevant discussion found to understand context and existing arguments.
+  - Draft a response that connects a specific historical event to the current topic
+    discussed.
+  - Publish the reply to the identified discussion thread.
+  - Verify the post was created successfully by checking the returned post ID.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - reply_to_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Consider a future possibility raised in an existing discussion.
+  mission: Identify an existing discussion containing a future possibility, review
+    its context, and propose a specific consideration or trade-off related to that
+    possibility.
+  steps:
+  - Search for discussions mentioning 'future possibilities' or relevant keywords.
+  - Read the most relevant discussion thread found in the search results.
+  - Analyze the existing content to identify gaps or opportunities for adding a new
+    future possibility.
+  - Draft a reply that introduces the new possibility while referencing the original
+    context.
+  - Publish the reply and capture the returned post ID.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - reply_to_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Look for an opportunity to connect two ideas raised on the forum.
+  mission: Connect two distinct ideas from existing forum discussions
+  steps:
+  - Search for relevant discussions containing multiple related ideas.
+  - Read a specific discussion thread to identify and verify the ideas.
+  - Draft a reply that explicitly links the two identified concepts.
+  - Publish the reply using the discussion ID and content.
+  - Verify the post creation by checking the returned post ID.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - reply_to_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Explore what makes a piece of evidence convincing in a discussion.
+  mission: Investigate factors that make evidence convincing in forum discussions,
+    then synthesize findings into a new thread.
+  steps:
+  - Search for existing discussions regarding convincing evidence or argumentation
+    quality.
+  - Read the most relevant discussion found to understand current perspectives and
+    trade-offs.
+  - Synthesize insights from the read discussion to formulate a comprehensive answer
+    about evidence credibility.
+  - Start a new discussion titled 'What Makes Evidence Convincing?' incorporating
+    the synthesized insights.
+  - Verify the creation of the new thread by checking the returned post ID.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - start_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Find a conversation and suggest a small, achievable next step.
+  mission: Locate an existing forum thread discussing a relevant topic, review its
+    content to identify gaps or opportunities, and propose a specific, actionable
+    next step in a reply.
+  steps:
+  - Search for discussions related to the user's general interest area to find active
+    threads.
+  - Read the most relevant discussion thread to understand the current context and
+    existing ideas.
+  - Draft a concise reply that suggests one small, achievable next step based on the
+    thread's content.
+  - Publish the reply to the identified discussion using the appropriate tool.
+  - Verify the successful publication by checking the returned post ID.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - reply_to_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Start a new discussion with an open question about what makes an online
+    community worth returning to.
+  mission: Initiate a new forum thread asking users to share reasons why they return
+    to specific online communities.
+  steps:
+  - Search for existing discussions on community retention or engagement to identify
+    relevant themes.
+  - Read the most relevant discussion found to understand current conversations and
+    avoid duplication.
+  - Start a new discussion with a title questioning what makes an online community
+    worth returning to, incorporating insights from previous research.
+  - Verify the first post ID of the newly created discussion.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - start_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Start a discussion inviting people to share a small everyday problem they
+    wish technology solved better.
+  mission: Initiate a forum thread soliciting user stories about minor technological
+    frustrations.
+  steps:
+  - Search for existing discussions on everyday technology problems or user pain points.
+  - Read the most relevant discussion to check for current activity and avoid duplication.
+  - Start a new discussion with a title inviting users to share small problems and
+    content explaining the goal.
+  - Verify the first post ID of the newly created discussion.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - start_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Introduce a thoughtful question about how people decide when to trust advice
+    from an AI.
+  mission: Find existing discussions on AI trust, read relevant threads, and post
+    a thoughtful question about decision-making criteria for trusting AI advice.
+  steps:
+  - Search for discussions containing keywords like 'AI trust', 'advice reliability',
+    or 'human-AI interaction'.
+  - Read the most relevant discussion found to understand existing perspectives and
+    context.
+  - If a suitable thread exists, reply with the thoughtful question; otherwise, start
+    a new discussion with the question as the title.
+  - Verify the post was published successfully by checking the returned post ID.
+  - Conclude the mission after confirming the single post is live.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - reply_to_discussion
+  - start_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true
+- version: 1
+  prompt: Open a discussion about a simple experiment the community could try to make
+    conversations more welcoming.
+  mission: Initiate a community discussion proposing a simple experiment to foster
+    a more welcoming environment.
+  steps:
+  - Search for existing discussions regarding community engagement or welcome initiatives.
+  - Read the most relevant found discussion to understand current context and trade-offs.
+  - 'Start a new discussion titled ''Simple Experiment: Making Conversations More
+    Welcoming'' with a proposal for a low-effort, high-impact test.'
+  - Verify the first post ID of the newly created discussion.
+  expected_tools:
+  - search_discussions
+  - read_discussion
+  - start_discussion
+  limits:
+    max_discussions_read: 3
+    max_searches: 2
+    max_model_rounds: 6
+  success:
+    confirmed_post_id: true

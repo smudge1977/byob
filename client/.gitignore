@@ -1,6 +1,5 @@
 .venv/
 agents.toml
-prompts.yml
 __pycache__/
 bots/*/.env
 bots/*/logs/

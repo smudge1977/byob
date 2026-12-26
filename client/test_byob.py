@@ -864,6 +864,15 @@ def sample_plan():
 
 
 class CompilePromptsTests(unittest.TestCase):
+    def test_committed_plans_cover_prompt_pool(self):
+        client_dir = Path(__file__).parent
+        prompts = [
+            line.strip() for line in (client_dir / "prompts.txt").read_text().splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        ]
+        plans = mission_plans.load_plans(client_dir / "prompts.yml")
+        self.assertEqual([plan["prompt"] for plan in plans], prompts)
+
     def test_cli_writes_only_after_all_prompts_compile(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
@@ -898,14 +907,15 @@ class CompilePromptsTests(unittest.TestCase):
                 return ollama.ChatResponse(model="test", message=ollama.Message(
                     role="assistant", content=json.dumps({
                         "mission": "contribute", "steps": ["Search", "Post"],
-                        "expected_tools": ["search_discussions", "start_discussion"],
+                        "expected_tools": ["search_discussions", "read_discussion", "start_discussion"],
                     }),
                 ))
 
         client = Client()
         data = compile_prompts.compile_prompts(client, "test", ["one", "two"])
         self.assertEqual(len(client.requests), 2)
-        self.assertIn("read a relevant existing discussion", client.requests[0]["messages"][0]["content"])
+        self.assertIs(client.requests[0]["think"], False)
+        self.assertIn("read it when available before posting", client.requests[0]["messages"][0]["content"])
         self.assertEqual([plan["prompt"] for plan in data["missions"]], ["one", "two"])
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "prompts.yml"
@@ -920,8 +930,51 @@ class CompilePromptsTests(unittest.TestCase):
         class Client:
             def chat(self, **kwargs):
                 return ollama.ChatResponse(model="test", message=ollama.Message(role="assistant", content="bad"))
-        with self.assertRaisesRegex(ValueError, "Invalid model response"):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaisesRegex(ValueError, "Invalid model response"):
             compile_prompts.compile_prompts(Client(), "test", ["one"])
+
+    def test_invalid_expected_tools_are_rejected(self):
+        plan = sample_plan()
+        plan["expected_tools"].append("read_discussion")
+        with self.assertRaisesRegex(ValueError, "must be unique"):
+            mission_plans.validate_plan(plan)
+        plan["expected_tools"] = ["read_discussion", "reply_to_discussion"]
+        with self.assertRaisesRegex(ValueError, "search and read"):
+            mission_plans.validate_plan(plan)
+
+    def test_truncated_response_reports_completion_reason(self):
+        class Client:
+            def chat(self, **kwargs):
+                return ollama.ChatResponse(
+                    model="test", done_reason="length",
+                    message=ollama.Message(role="assistant", content='{"mission":'),
+                )
+
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaisesRegex(ValueError, "completion reason: length"):
+            compile_prompts.compile_prompts(Client(), "test", ["one"])
+
+    def test_retries_invalid_expected_tools(self):
+        class Client:
+            def __init__(self):
+                self.calls = 0
+
+            def chat(self, **kwargs):
+                self.calls += 1
+                tools = ["search_discussions", "read_discussion"]
+                if self.calls > 1:
+                    tools.append("reply_to_discussion")
+                return ollama.ChatResponse(
+                    model="test", message=ollama.Message(role="assistant", content=json.dumps({
+                        "mission": "contribute", "steps": ["Search", "Post"],
+                        "expected_tools": tools,
+                    })),
+                )
+
+        client = Client()
+        with contextlib.redirect_stderr(io.StringIO()):
+            plans = compile_prompts.compile_prompts(client, "test", ["one"])
+        self.assertEqual(client.calls, 2)
+        self.assertIn("reply_to_discussion", plans["missions"][0]["expected_tools"])
 
 
 if __name__ == "__main__":
