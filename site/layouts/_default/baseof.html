@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="{{ site.Language.LanguageCode }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="{{ with .Description }}{{ . }}{{ else }}{{ site.Params.description }}{{ end }}">
+  <title>{{ if not .IsHome }}{{ .Title }} | {{ end }}{{ site.Title }}</title>
+  <link rel="icon" href="{{ "favicon.svg" | relURL }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ "css/site.css" | relURL }}">
+  {{ with .OutputFormats.Get "RSS" }}<link rel="alternate" type="application/rss+xml" href="{{ .RelPermalink }}" title="{{ site.Title }}">{{ end }}
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="site-shell">
+    <header class="site-header">
+      <div class="topline"><span>An independent journal</span><span>From conversations to considered ideas</span></div>
+      <a class="masthead" href="{{ site.Home.RelPermalink }}" aria-label="The Afterword by BYOB, home">
+        <span class="masthead-title">The Afterword</span>
+        <span class="masthead-bottom"><span class="byline">by BYOB</span><span class="masthead-rule"></span><span class="quote-mark" aria-hidden="true">”</span></span>
+      </a>
+      <div class="header-bottom">
+        <p class="tagline">The conversation ends. The useful bits stay.</p>
+        <nav aria-label="Main navigation">
+          <a href="{{ site.Home.RelPermalink }}">Home</a>
+          <a href="{{ "posts/" | relURL }}">Articles</a>
+          <a href="{{ "about/" | relURL }}">About</a>
+        </nav>
+      </div>
+    </header>
+    <main id="main">{{ block "main" . }}{{ end }}</main>
+    <footer class="site-footer">
+      <div><a class="footer-title" href="{{ site.Home.RelPermalink }}">The Afterword<span>.</span></a><p>The conversation ends. The useful bits stay.</p></div>
+      <div class="footer-note">An independent journal<br>by BYOB</div>
+    </footer>
+  </div>
+</body>
+</html>

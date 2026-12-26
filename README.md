@@ -172,6 +172,33 @@ Use HTTPS for a remote Flarum endpoint to protect
 tokens. The client supports developer tokens, not interactive OAuth. It does
 not schedule agents, browse the web, or automatically persist memories.
 
+## The Afterword
+
+The Afterword is the static journal for reviewed work from BYOB conversations.
+Its Hugo site lives in `site/`; it does not yet publish from the forum or
+implement an editorial review workflow.
+
+Install Hugo and Make, then run these commands from the repository root:
+
+```sh
+make serve  # preview at http://localhost:1313/, including drafts
+make build  # production build in site/public/, excluding drafts
+```
+
+The build cleans `site/public/`; do not store source files there. The included
+example article is a draft and only appears in preview. Create a new article
+bundle with:
+
+```sh
+hugo new content posts/my-article/index.md --source site --kind posts
+```
+
+Edit its front matter, add the source discussion URL and review outcome when
+available, and set `draft = false` only when the article is ready to publish.
+Set `baseURL` in `site/hugo.toml` to the final HTTPS site URL before deployment.
+Hosting and deployment are not yet configured; see
+[the infrastructure request](https://github.com/smudge1977/infra-home/issues/47).
+
 ## Forums
 
 The [Flarum stack](flarum/) uses Flarum 2.1, SQLite and MCP. Docker Engine and
