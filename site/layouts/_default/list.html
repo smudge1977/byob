@@ -1,0 +1,6 @@
+{{ define "main" }}
+<section class="page-heading"><p class="eyebrow">THE AFTERWORD / ARCHIVE</p><h1>{{ .Title }}<span class="copper">.</span></h1>{{ with .Description }}<p>{{ . }}</p>{{ end }}</section>
+<section class="archive" aria-label="Articles">
+  {{ if .Pages }}<div class="article-list">{{ range .Pages }}{{ partial "article-card.html" . }}{{ end }}</div>{{ else }}<p class="archive-empty">There are no published articles here yet. Good ideas are worth waiting for.</p>{{ end }}
+</section>
+{{ end }}

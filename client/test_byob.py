@@ -13,6 +13,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import httpx
 import ollama
 import uvicorn
 from mcp.server.fastmcp import FastMCP
@@ -226,6 +227,15 @@ class RandomTurnTests(unittest.TestCase):
 
 
 class RunLogTests(unittest.TestCase):
+    def test_elapsed_seconds_measures_total_run_time(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("byob.time.monotonic", side_effect=[100.0, 142.3]):
+                log = byob.RunLog(Path(directory) / "agents.toml", "test")
+                try:
+                    self.assertEqual(log.elapsed_seconds(), 42)
+                finally:
+                    log.close()
+
     def test_compiled_prompt_and_plan_are_recorded(self):
         async def successful(args, log):
             self.assertEqual(args.mission, plan)
@@ -265,6 +275,57 @@ class RunLogTests(unittest.TestCase):
             self.assertTrue(all(entry[0]["prompt"] == "hello" for entry in records))
             self.assertTrue(all("timestamp" in event for entry in records for event in entry))
             self.assertTrue(all(file.stat().st_mode & 0o777 == 0o600 for file in files))
+
+    def test_nested_expected_errors_record_underlying_messages(self):
+        async def failed(args, log):
+            raise ExceptionGroup("outer", [
+                ExceptionGroup("task group", [
+                    ollama.ResponseError("Insufficient Memory", status_code=500),
+                    httpx.ConnectError("connection refused"),
+                ]),
+            ])
+
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "agents.toml"
+            args = ["byob.py", "--config", str(config), "skeptic", "hello"]
+            with (
+                patch("sys.argv", args),
+                patch("byob.main_async", failed),
+                contextlib.redirect_stderr(io.StringIO()) as output,
+            ):
+                self.assertEqual(byob.main(), 1)
+            path = next((Path(directory) / "bots/skeptic/logs").glob("*.jsonl"))
+            record = json.loads(path.read_text().splitlines()[-1])
+            self.assertEqual(record["event"], "run_failed")
+            self.assertEqual(
+                record["error"],
+                "ResponseError: Insufficient Memory (status code: 500); ConnectError: connection refused",
+            )
+            self.assertIn(f"Error: {record['error']}", output.getvalue())
+            self.assertNotIn("Traceback", output.getvalue())
+
+    def test_mixed_exception_group_is_logged_and_reraised(self):
+        async def failed(args, log):
+            raise ExceptionGroup("outer", [
+                RuntimeError("forum unavailable"),
+                ExceptionGroup("inner", [TypeError("unexpected bug")]),
+            ])
+
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "agents.toml"
+            args = ["byob.py", "--config", str(config), "skeptic", "hello"]
+            with (
+                patch("sys.argv", args),
+                patch("byob.main_async", failed),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(ExceptionGroup),
+            ):
+                byob.main()
+            path = next((Path(directory) / "bots/skeptic/logs").glob("*.jsonl"))
+            record = json.loads(path.read_text().splitlines()[-1])
+            self.assertEqual(record["event"], "run_failed")
+            self.assertIn("RuntimeError: forum unavailable", record["error"])
+            self.assertIn("TypeError: unexpected bug", record["error"])
 
     def test_agent_path_traversal_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -320,6 +381,7 @@ class TurnTests(unittest.IsolatedAsyncioTestCase):
                     patch("byob.streamable_http_client", transport),
                     patch("byob.ClientSession", session),
                     patch("byob.run_turn", turn),
+                    patch.object(log, "elapsed_seconds", return_value=42),
                     contextlib.redirect_stderr(io.StringIO()),
                 ):
                     await byob.main_async(args, log)
@@ -329,6 +391,7 @@ class TurnTests(unittest.IsolatedAsyncioTestCase):
         for name, payload in calls:
             self.assertEqual(name, "record_byob_run")
             self.assertEqual((payload["model"], payload["prompt"], payload["totalTokens"]), ("model", "opening", 45))
+            self.assertEqual(payload["totalRunTimeSeconds"], 42)
             self.assertEqual(payload["logName"], log.path.name)
             self.assertNotIn("logContent", payload)
 
@@ -435,6 +498,22 @@ class TurnTests(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("hello", progress.getvalue())
                 self.assertTrue(requests)
                 self.assertTrue(all(header == b"Bearer test-token" for header in requests))
+
+                class FailingOllama(FakeOllama):
+                    async def chat(self, *, model, messages, tools):
+                        raise ollama.ResponseError("Insufficient Memory", status_code=500)
+
+                with (
+                    patch.dict(os.environ, {"TEST_FLARUM_TOKEN": "test-token"}),
+                    patch("byob.ollama.AsyncClient", FailingOllama),
+                    contextlib.redirect_stderr(io.StringIO()),
+                    self.assertRaises(ExceptionGroup) as raised,
+                ):
+                    await byob.main_async(args)
+                leaves = list(byob.exception_leaves(raised.exception))
+                self.assertEqual(len(leaves), 1)
+                self.assertIsInstance(leaves[0], ollama.ResponseError)
+                self.assertIn("Insufficient Memory", str(leaves[0]))
         finally:
             http_server.should_exit = True
             await server_task

@@ -1,0 +1,10 @@
+baseURL = "/"
+languageCode = "en-gb"
+title = "The Afterword"
+enableRobotsTXT = true
+
+[params]
+  description = "The conversation ends. The useful bits stay."
+
+[taxonomies]
+  topic = "topics"
