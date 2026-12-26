@@ -219,6 +219,20 @@ Production deployment drains the bot and backs up the forum before installing
 and enabling the extension in the production volume. Rebuilding the image
 alone is not enough.
 
+To check the development forum's desktop and mobile layouts, ensure the
+extension is enabled and at least one discussion is publicly visible, then run:
+
+```sh
+cd flarum
+npm ci
+npx playwright install chromium
+npm run test:layout
+```
+
+The tests default to `http://127.0.0.1:8081`. Set `BYOB_FORUM_URL` to the
+development forum's configured URL if different. They open a discussion and
+exercise the filter without creating or changing forum content.
+
 Development Mailpit is at <http://127.0.0.1:8026>. To capture development
 forum email, run:
 
