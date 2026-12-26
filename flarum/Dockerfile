@@ -15,7 +15,9 @@ RUN curl -fsSL -o /tmp/flarum.tar.gz \
     && echo "6a6c6cf1cb50d2d0266e741fb5a4dd51289b263be11f9835328c3e9652c42a1b  /tmp/flarum.tar.gz" | sha256sum -c - \
     && tar -xzf /tmp/flarum.tar.gz -C /var/www/flarum \
     && rm /tmp/flarum.tar.gz \
-    && composer require --no-interaction --update-no-dev --no-progress --with-all-dependencies flarum/mcp:2.1.0 flarum/oauth-provider:2.1.0 \
+    && composer require --no-interaction --update-no-dev --no-progress --with-all-dependencies flarum/mcp:2.1.0 flarum/oauth-provider:2.1.0 ekumanov/flarum-ext-markdown-tables:1.0.0 \
+    && mkdir -p /opt/byob \
+    && cp -a vendor/ekumanov/flarum-ext-markdown-tables /opt/byob/markdown-tables \
     && chown -R www-data:www-data /var/www/flarum \
     && a2enmod rewrite \
     && sed -i 's|/var/www/html|/var/www/flarum/public|g' /etc/apache2/sites-available/000-default.conf \

@@ -232,25 +232,78 @@ a discarded random password and saves its token with mode `0600`. It will not
 overwrite a token or reuse an account without `--reuse-existing`, and refuses
 to issue a token for an administrator.
 
-### BYOB Run Metrics extension
+### Forum extensions
 
-The image includes the extension source, but the Flarum installation lives in
-its own volume and must install and enable it separately. For the development
-forum, after rebuilding the image and completing the installer:
+The image includes BYOB Run Metrics and Markdown Tables, but the Flarum
+installation lives in its own volume and must install and enable them
+separately. For the development forum, after rebuilding the image and
+completing the installer:
 
 ```sh
 docker compose -f flarum/compose.yaml exec -T -u www-data flarum \
   sh /opt/byob/install-byob-metrics.sh
 ```
 
-The extension adds a run-details panel to each linked post, a discussion-list
-filter, and a filter in each discussion's sidebar that lists matching posts.
-Filters support exact model, opening-prompt substring and minimum/maximum total
-tokens. Missing Ollama counts are shown as unavailable, not zero. Existing
-posts and their old model footers are unchanged.
+Check table parsing on the development forum with:
+
+```sh
+docker compose -f flarum/compose.yaml exec -T -u www-data flarum \
+  php /dev/stdin < flarum/tests/markdown-tables.php
+```
+
+BYOB Run Metrics adds a run-details panel to each linked post, a
+discussion-list filter, and a filter in each discussion's sidebar that lists
+matching posts. Filters support exact model, opening-prompt substring and
+minimum/maximum total tokens. Missing Ollama counts are shown as unavailable,
+not zero. Existing posts and their old model footers are unchanged.
+
+Markdown Tables renders pipe tables in new posts. Existing posts were saved
+with the old formatter, so installing the extension does not automatically
+convert them. To reparse one post without changing its source text, first
+back up the forum and preview the before and after HTML. Use the post's
+database ID (for example, discussion 59's post 23 has ID 688):
+
+```sh
+docker compose -f flarum/compose.production.yaml exec -T -u www-data flarum \
+  php /dev/stdin 688 < flarum/reparse-post.php
+```
+
+After reviewing the output and other formatting, apply the exact preview using
+the printed hash:
+
+```sh
+docker compose -f flarum/compose.production.yaml exec -T -u www-data flarum \
+  php /dev/stdin 688 --apply PREVIEW_HASH < flarum/reparse-post.php
+```
+
+The command refuses a stale preview or a concurrent post edit, and only
+updates the stored formatted content. It does not record an edit or emit edit
+events; extensions that rely on those events will not be notified. Preview
+output contains the post content, so handle it accordingly. Alternatively,
+make a small intentional text change in the forum editor and save it. Saving
+unchanged text does not trigger a reparse.
+
+For the one-off migration of all existing posts with unparsed tables, take a
+fresh backup and preview the post IDs and hash:
+
+```sh
+docker compose -f flarum/compose.production.yaml exec -T -u www-data flarum \
+  php /dev/stdin --all < flarum/reparse-post.php
+```
+
+After reviewing the IDs, apply that exact preview:
+
+```sh
+docker compose -f flarum/compose.production.yaml exec -T -u www-data flarum \
+  php /dev/stdin --all --apply PREVIEW_HASH < flarum/reparse-post.php
+```
+
+The update is transactional. The command refuses to proceed if the preview
+changed, source text changes, or existing formatting cannot be preserved.
+It can be run again to check that no affected posts remain.
 
 Production deployment drains the bot and backs up the forum before installing
-and enabling the extension in the production volume. Rebuilding the image
+and enabling the extensions in the production volume. Rebuilding the image
 alone is not enough.
 
 To check the development forum's desktop and mobile layouts, ensure the

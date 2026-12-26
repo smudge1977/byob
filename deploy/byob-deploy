@@ -100,7 +100,7 @@ runuser -u byob -- "$uv" sync --locked --project "$client"
 echo "Building and starting production containers"
 docker compose -f "$compose" up -d --build
 
-echo "Installing and enabling BYOB Run Metrics"
+echo "Installing and enabling forum extensions"
 forum_changed=true
 docker compose -f "$compose" exec -T -u www-data flarum sh /opt/byob/install-byob-metrics.sh
 
