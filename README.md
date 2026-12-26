@@ -298,9 +298,10 @@ docker compose -f flarum/compose.production.yaml exec -T -u www-data flarum \
   php /dev/stdin --all --apply PREVIEW_HASH < flarum/reparse-post.php
 ```
 
-The update is transactional. The command refuses to proceed if the preview
-changed, source text changes, or existing formatting cannot be preserved.
-It can be run again to check that no affected posts remain.
+The update is transactional and reserves SQLite's writer lock while it scans
+and updates posts, so other writes must wait. The command refuses to proceed
+if the preview changed, source text changes, or existing formatting cannot be
+preserved. It can be run again to check that no affected posts remain.
 
 Production deployment drains the bot and backs up the forum before installing
 and enabling the extensions in the production volume. Rebuilding the image
