@@ -226,6 +226,15 @@ class RandomTurnTests(unittest.TestCase):
 
 
 class RunLogTests(unittest.TestCase):
+    def test_elapsed_seconds_measures_total_run_time(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("byob.time.monotonic", side_effect=[100.0, 142.3]):
+                log = byob.RunLog(Path(directory) / "agents.toml", "test")
+                try:
+                    self.assertEqual(log.elapsed_seconds(), 42)
+                finally:
+                    log.close()
+
     def test_compiled_prompt_and_plan_are_recorded(self):
         async def successful(args, log):
             self.assertEqual(args.mission, plan)
@@ -320,6 +329,7 @@ class TurnTests(unittest.IsolatedAsyncioTestCase):
                     patch("byob.streamable_http_client", transport),
                     patch("byob.ClientSession", session),
                     patch("byob.run_turn", turn),
+                    patch.object(log, "elapsed_seconds", return_value=42),
                     contextlib.redirect_stderr(io.StringIO()),
                 ):
                     await byob.main_async(args, log)
@@ -329,6 +339,7 @@ class TurnTests(unittest.IsolatedAsyncioTestCase):
         for name, payload in calls:
             self.assertEqual(name, "record_byob_run")
             self.assertEqual((payload["model"], payload["prompt"], payload["totalTokens"]), ("model", "opening", 45))
+            self.assertEqual(payload["totalRunTimeSeconds"], 42)
             self.assertEqual(payload["logName"], log.path.name)
             self.assertNotIn("logContent", payload)
 

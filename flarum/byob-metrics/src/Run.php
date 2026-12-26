@@ -13,6 +13,7 @@ class Run extends AbstractModel
         'input_tokens' => 'integer',
         'output_tokens' => 'integer',
         'total_tokens' => 'integer',
+        'total_run_time_seconds' => 'integer',
     ];
 
     public function metadata(): array
@@ -24,6 +25,7 @@ class Run extends AbstractModel
             'inputTokens' => $this->input_tokens,
             'outputTokens' => $this->output_tokens,
             'totalTokens' => $this->total_tokens,
+            'totalRunTimeSeconds' => $this->total_run_time_seconds,
         ];
     }
 }

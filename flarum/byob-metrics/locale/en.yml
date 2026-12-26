@@ -7,6 +7,7 @@ byob-run-metrics:
     tokens: Tokens
     input: Input
     output: Output
+    run_time: Total run time (seconds)
     unavailable: Unavailable
     filter: Filter BYOB runs
     model_filter: Model (exact)
