@@ -35,11 +35,17 @@ let panel;
 extensions['footerItems:CommentPost'].call({
   attrs: { post: { id: () => '7', attribute: () => ({
     model: 'test-model', prompt: 'opening', inputTokens: 10, outputTokens: 3,
-    totalTokens: 13, logName: 'run-test.jsonl',
+    totalTokens: 13, totalRunTimeSeconds: 42, logName: 'run-test.jsonl',
   }) } },
 }, { add: (name, value) => { panel = value; } });
 assert(panel.tag === 'details.ByobRun', 'missing run details');
-assert(panel.children[4].tag === 'div' && panel.children[4].children[2] === 'run-test.jsonl', 'incorrect local log name');
+assert(panel.children[3].children[2] === '42', 'incorrect total run time');
+assert(panel.children[5].tag === 'div' && panel.children[5].children[2] === 'run-test.jsonl', 'incorrect local log name');
+
+extensions['footerItems:CommentPost'].call({
+  attrs: { post: { attribute: () => ({ model: 'old', prompt: '', logName: 'run-old.jsonl' }) } },
+}, { add: (name, value) => { panel = value; } });
+assert(panel.children[3].children[2] === 'byob-run-metrics.forum.unavailable', 'missing run time should be unavailable');
 
 let filter;
 extensions['contentItems:IndexPage'].call({}, { add: (name, value) => { filter = value.tag; } });

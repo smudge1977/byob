@@ -36,8 +36,12 @@ class RunLog:
         fd, name = tempfile.mkstemp(prefix=f"run-{timestamp}-", suffix=".jsonl", dir=directory)
         self.path = Path(name)
         self.file = os.fdopen(fd, "w", encoding="utf-8")
+        self.started_at = time.monotonic()
         self.usage = []
         self.completed = False
+
+    def elapsed_seconds(self):
+        return max(0, round(time.monotonic() - self.started_at))
 
     def write(self, event, **details):
         record = {"timestamp": datetime.now(timezone.utc).isoformat(), "event": event, **details}
@@ -399,11 +403,13 @@ async def main_async(args, log=None):
                 )
                 if log is not None and posts:
                     summary = log.usage_summary()
+                    total_run_time_seconds = log.elapsed_seconds()
                     for post_id in posts:
                         try:
                             result = await session.call_tool("record_byob_run", arguments={
                                 "postId": post_id, "model": model, "prompt": args.prompt,
                                 "logName": log.path.name,
+                                "totalRunTimeSeconds": total_run_time_seconds,
                                 "inputTokens": summary["prompt_eval_count"],
                                 "outputTokens": summary["eval_count"],
                                 "totalTokens": summary["total_tokens"],

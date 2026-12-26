@@ -120,6 +120,7 @@
         m('summary', tr('details')),
         m('div', [tr('model'), ': ', run.model]),
         m('div', [tr('tokens'), ': ', count(run.totalTokens), ' (', tr('input'), ' ', count(run.inputTokens), ', ', tr('output'), ' ', count(run.outputTokens), ')']),
+        m('div', [tr('run_time'), ': ', count(run.totalRunTimeSeconds)]),
         m('div', [tr('prompt'), ': ', m('span', run.prompt)]),
         m('div', [tr('log_name'), ': ', run.logName]),
       ]));
