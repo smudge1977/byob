@@ -18,12 +18,17 @@ if name == "git":
         print("old" if "HEAD" in args else "new")
 elif name == "systemctl":
     if args[0] == "show":
-        print("timeout" if os.environ.get("FAIL_DRAIN") else "success")
+        if "ActiveState" in args:
+            print(os.environ.get("BOT_STATE", "active"))
+        else:
+            print("timeout" if os.environ.get("FAIL_DRAIN") else "success")
     elif args[0] == "is-active":
         print("active")
 elif name == "docker" and "exec" in args and os.environ.get("FAIL_EXTENSION"):
     sys.exit(1)
 elif name == "runuser" and os.environ.get("FAIL_SYNC"):
+    sys.exit(1)
+elif name == "runuser" and os.environ.get("FAIL_MISSIONS") and "-c" in args:
     sys.exit(1)
 """
 
@@ -86,6 +91,28 @@ class DeployTests(unittest.TestCase):
         self.assertIn("did not drain cleanly", result.stderr)
         self.assertNotIn("systemctl start byob.service", events)
         self.assertNotIn("backup", events)
+
+    def test_previously_failed_bot_can_be_deployed(self):
+        result, events = self.deploy(BOT_STATE="failed", FAIL_DRAIN="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("systemctl stop byob.service", events)
+        self.assertIn("systemctl start byob.service", events)
+
+    def test_invalid_missions_leave_bot_stopped(self):
+        result, events = self.deploy(FAIL_MISSIONS="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Mission plans are unavailable or invalid", result.stderr)
+        self.assertNotIn("systemctl start byob.service", events)
+        self.assertFalse(any("docker compose" in event for event in events))
+
+    def test_installs_service_before_start(self):
+        result, events = self.deploy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        install = next(i for i, event in enumerate(events) if "deploy/byob.service" in event)
+        reload = events.index("systemctl daemon-reload")
+        start = events.index("systemctl start byob.service")
+        self.assertLess(install, reload)
+        self.assertLess(reload, start)
 
 
 if __name__ == "__main__":

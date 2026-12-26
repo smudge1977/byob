@@ -362,9 +362,13 @@ The entrypoint uses `/run/byob/maintenance.lock`, stops the bot, creates and
 verifies the existing Flarum backup, fetches and checks out the commit already
 contained in `main`, updates the locked Python environment, rebuilds and
 starts the production Compose project, installs and enables the BYOB
-extension, checks HTTP health, and restarts the bot. If deployment fails before
+extension, checks HTTP health, installs the bot service unit, and restarts the
+bot. Compile and review `prompts.yml` before deploying or after prompt changes;
+the deployment validates the file but does not check whether its plans are stale.
+Missing or invalid mission plans leave the bot stopped. If deployment fails before
 extension installation, it restores the previous checkout and Python
-environment and starts the bot again. A failed bot drain leaves it stopped for
+environment and starts the bot again, except when mission validation fails.
+A failed bot drain leaves it stopped for
 investigation. Once extension installation begins, a failure leaves the bot
 stopped for manual recovery using the pre-deployment backup; the forum volume
 may have changed.

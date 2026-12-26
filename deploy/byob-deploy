@@ -40,6 +40,7 @@ fi
 previous=$(git -C "$repo" rev-parse HEAD)
 forum_changed=false
 draining_bot=false
+checking_missions=false
 
 rollback_deploy() {
     local status=$?
@@ -47,6 +48,10 @@ rollback_deploy() {
     set +e
     if $draining_bot; then
         echo "Bot did not drain cleanly; leaving it stopped for manual investigation." >&2
+        exit "$status"
+    fi
+    if $checking_missions; then
+        echo "Mission plans are unavailable or invalid; leaving the bot stopped for manual investigation." >&2
         exit "$status"
     fi
     if $forum_changed; then
@@ -65,11 +70,18 @@ trap rollback_deploy EXIT
 
 echo "Stopping BYOB bot"
 draining_bot=true
-systemctl stop byob.service
-if [[ $(systemctl show -p Result --value byob.service) != success ]]; then
-    echo "Bot did not stop cleanly" >&2
-    exit 1
-fi
+bot_state=$(systemctl show -p ActiveState --value byob.service)
+case $bot_state in
+    active|activating|reloading)
+        systemctl stop byob.service
+        if [[ $(systemctl show -p Result --value byob.service) != success ]]; then
+            echo "Bot did not stop cleanly" >&2
+            exit 1
+        fi
+        ;;
+    inactive|failed) echo "Bot is already stopped ($bot_state)" ;;
+    *) echo "Unexpected bot service state: $bot_state" >&2; exit 1 ;;
+esac
 draining_bot=false
 
 echo "Deploying $target (previous $previous)"
@@ -81,6 +93,12 @@ bash "$repo/deploy/byob-backup"
 unset BYOB_MAINTENANCE_LOCK_EXTERNAL
 
 runuser -u byob -- "$uv" sync --locked --project "$client"
+
+echo "Checking reviewed mission plans"
+checking_missions=true
+runuser -u byob -- "$client/.venv/bin/python" -c \
+    'import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); from mission_plans import load_plans; load_plans(Path(sys.argv[1]) / "prompts.yml")' "$client"
+checking_missions=false
 
 echo "Building and starting production containers"
 docker compose -f "$compose" up -d --build
@@ -101,6 +119,10 @@ for attempt in 1 2 3 4 5 6; do
     fi
     sleep 5
 done
+
+echo "Installing BYOB bot service"
+install -m 0644 "$repo/deploy/byob.service" /etc/systemd/system/byob.service
+systemctl daemon-reload
 
 echo "Starting BYOB bot"
 systemctl start byob.service
