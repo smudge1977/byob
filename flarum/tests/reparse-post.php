@@ -130,6 +130,40 @@ if ($status === 0 || $db->table('posts')->where('id', $second->id)->value('conte
     throw new RuntimeException('A stale bulk preview modified another post');
 }
 $db->table('posts')->where('id', $first->id)->update(['content' => $oldXml]);
+$writer = new PDO('sqlite:'.$db->getDatabaseName(), null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$writer->beginTransaction();
+$change = $writer->prepare('UPDATE posts SET content = ? WHERE id = ?');
+$change->execute([$changedXml, $first->id]);
+$process = proc_open([PHP_BINARY, $script, '--all', '--apply', $bulkMatch[1]], [
+    0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w'],
+], $pipes);
+if (! is_resource($process)) {
+    $writer->rollBack();
+    throw new RuntimeException('Could not start concurrent reparser');
+}
+fclose($pipes[0]);
+usleep(1000000);
+$running = proc_get_status($process)['running'];
+$writer->commit();
+$stdout = stream_get_contents($pipes[1]);
+$stderr = stream_get_contents($pipes[2]);
+fclose($pipes[1]);
+fclose($pipes[2]);
+$status = proc_close($process);
+if (! $running || $status === 0 || ! str_contains($stderr, 'changed since preview')
+    || $db->table('posts')->where('id', $second->id)->value('content') !== $oldXml) {
+    throw new RuntimeException("Concurrent writer was not handled safely: $stderr");
+}
+$db->table('posts')->where('id', $first->id)->update(['content' => $oldXml]);
+
+$db->unprepared("CREATE TRIGGER reject_reparse BEFORE UPDATE OF content ON posts WHEN OLD.id = {$first->id} BEGIN SELECT RAISE(ABORT, 'fixture rejected'); END");
+[$status, $output, $error] = runReparser($script, ['--all', '--apply', $bulkMatch[1]]);
+$db->unprepared('DROP TRIGGER reject_reparse');
+if ($status === 0 || ! str_contains($error, 'fixture rejected') || str_contains($error, $source)
+    || $db->table('posts')->where('id', $second->id)->value('content') !== $oldXml) {
+    throw new RuntimeException('Database failure was not safely reported and rolled back');
+}
+
 [$status, $output, $error] = runReparser($script, ['--all', '--apply', $bulkMatch[1]]);
 if ($status !== 0 || ! str_contains($output, 'Posts reparsed: 2')) {
     throw new RuntimeException("Bulk reparse failed: $error");

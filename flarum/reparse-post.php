@@ -5,6 +5,8 @@ use Flarum\Formatter\Formatter;
 use Flarum\Post\CommentPost;
 use Flarum\Post\Post;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Expression;
+use Illuminate\Database\QueryException;
 use s9e\TextFormatter\Unparser;
 
 $all = ($argv[1] ?? null) === '--all';
@@ -18,7 +20,13 @@ if (($argc !== 2 && $argc !== 4)
 $site = require 'site.php';
 $container = $site->bootApp()->getContainer();
 set_exception_handler(function (Throwable $error): void {
-    fwrite(STDERR, $error->getMessage()."\n");
+    if ($error instanceof QueryException) {
+        $cause = $error->getPrevious();
+        $message = $cause instanceof PDOException ? $cause->getMessage() : 'Database query failed';
+    } else {
+        $message = $error->getMessage();
+    }
+    fwrite(STDERR, $message."\n");
     exit(1);
 });
 if (! $container->make(ExtensionManager::class)->isEnabled('ekumanov-markdown-tables')) {
@@ -266,7 +274,13 @@ $run = function () use ($all, $argc, $argv, $formatter, $db): void {
 };
 
 if ($argc === 4) {
-    $db->transaction($run);
+    $db->transaction(function () use ($db, $run): void {
+        if ($db->getDriverName() === 'sqlite') {
+            // Reserve the writer before reading, so SQLite can safely update the snapshot.
+            $db->table('posts')->whereRaw('1 = 0')->update(['content' => new Expression('content')]);
+        }
+        $run();
+    });
 } else {
     $run();
 }
