@@ -40,6 +40,7 @@ fi
 previous=$(git -C "$repo" rev-parse HEAD)
 forum_changed=false
 draining_bot=false
+restart_bot=true
 
 rollback_deploy() {
     local status=$?
@@ -57,7 +58,11 @@ rollback_deploy() {
     git -C "$repo" checkout --detach "$previous"
     runuser -u byob -- "$uv" sync --locked --project "$client"
     docker compose -f "$compose" up -d --build
-    systemctl start byob.service
+    if $restart_bot; then
+        systemctl start byob.service
+    else
+        echo "The bot remains stopped after an unsuccessful stop; investigate before restarting it." >&2
+    fi
     echo "Rollback complete" >&2
     exit "$status"
 }
@@ -65,10 +70,20 @@ trap rollback_deploy EXIT
 
 echo "Stopping BYOB bot"
 draining_bot=true
-systemctl stop byob.service
-if [[ $(systemctl show -p Result --value byob.service) != success ]]; then
+stop_failed=false
+if ! systemctl stop byob.service; then
+    stop_failed=true
+fi
+stop_result=$(systemctl show -p Result --value byob.service)
+if [[ $stop_failed == true || $stop_result != success ]]; then
     echo "Bot did not stop cleanly" >&2
-    exit 1
+    service_state=$(systemctl is-active byob.service || true)
+    if [[ $service_state != inactive ]]; then
+        echo "Bot state is '$service_state'; refusing to deploy." >&2
+        exit 1
+    fi
+    echo "Bot is stopped; continuing deployment and leaving it stopped for manual investigation." >&2
+    restart_bot=false
 fi
 draining_bot=false
 
@@ -102,13 +117,18 @@ for attempt in 1 2 3 4 5 6; do
     sleep 5
 done
 
-echo "Starting BYOB bot"
-systemctl start byob.service
+if $restart_bot; then
+    echo "Starting BYOB bot"
+    systemctl start byob.service
 
-if [[ $(systemctl is-active byob.service) != active ]]; then
-    echo "BYOB bot did not remain active" >&2
-    exit 1
+    if [[ $(systemctl is-active byob.service) != active ]]; then
+        echo "BYOB bot did not remain active" >&2
+        exit 1
+    fi
 fi
 
 echo "Deployment complete: $target"
+if ! $restart_bot; then
+    echo "BYOB bot remains stopped; investigate before restarting it." >&2
+fi
 trap - EXIT

@@ -20,7 +20,7 @@ elif name == "systemctl":
     if args[0] == "show":
         print("timeout" if os.environ.get("FAIL_DRAIN") else "success")
     elif args[0] == "is-active":
-        print("active")
+        print(os.environ.get("SERVICE_STATE", "active"))
 elif name == "docker" and "exec" in args and os.environ.get("FAIL_EXTENSION"):
     sys.exit(1)
 elif name == "runuser" and os.environ.get("FAIL_SYNC"):
@@ -86,6 +86,13 @@ class DeployTests(unittest.TestCase):
         self.assertIn("did not drain cleanly", result.stderr)
         self.assertNotIn("systemctl start byob.service", events)
         self.assertNotIn("backup", events)
+
+    def test_failed_drain_with_stopped_bot_deploys_without_restarting_it(self):
+        result, events = self.deploy(FAIL_DRAIN="1", SERVICE_STATE="inactive")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("leaving it stopped", result.stderr)
+        self.assertIn("backup", events)
+        self.assertNotIn("systemctl start byob.service", events)
 
 
 if __name__ == "__main__":

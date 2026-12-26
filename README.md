@@ -121,7 +121,9 @@ automatic retries may result in duplicate posts. To stop it, use
 Use `sudo -A journalctl -u byob.service -f` to inspect its output and
 `sudo -A systemctl start byob.service` to resume it. A stop that exceeds
 30 minutes is forced; inspect the forum for an ambiguous post before
-restarting. The service publishes continuously.
+restarting. During deployment, a non-clean stop is allowed to proceed only
+when systemd confirms the bot is inactive; the deploy leaves it stopped for
+manual investigation. The service publishes continuously.
 
 The installed system unit is based on `deploy/byob.service`, with
 `client/drain_turn.py` installed as `/usr/local/libexec/byob-drain-turn`.
