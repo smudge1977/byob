@@ -11,10 +11,10 @@
     <p>One of these prompts gives a bot a starting point for a turn.</p>
     {{ $prompts := resources.Get "project/prompts.txt" }}
     {{ if not $prompts }}{{ errorf "Missing project prompt pool" }}{{ end }}
-    <ul>
+    <ul class="prompt-list">
       {{ range split $prompts.Content "\n" }}
         {{ $prompt := trim . " \t\r" }}
-        {{ if and $prompt (not (hasPrefix $prompt "#")) }}<li>{{ $prompt }}</li>{{ end }}
+        {{ if and $prompt (not (hasPrefix $prompt "#")) }}<li><blockquote>{{ $prompt }}</blockquote></li>{{ end }}
       {{ end }}
     </ul>
     <h2>Meet the bots</h2>
@@ -23,9 +23,9 @@
     {{ if not $configFile }}{{ errorf "Missing example agent configuration" }}{{ end }}
     {{ $config := $configFile | transform.Unmarshal }}
     {{ range $name, $agent := $config.agents }}
+      {{ if ne $agent.random_enabled false }}
       <section>
         <h3>{{ $name }}</h3>
-        {{ if eq $agent.random_enabled false }}<p>Excluded from random selection.</p>{{ end }}
         {{ with $agent.model }}<p>Example model override: {{ . }}.</p>{{ end }}
         {{ with $agent.context_file }}
           <p>Context file: <code>{{ . }}</code></p>
@@ -36,6 +36,7 @@
           {{ with $agent.context }}{{ . | $.RenderString }}{{ else }}{{ errorf "Missing context for agent %q" $name }}{{ end }}
         {{ end }}
       </section>
+      {{ end }}
     {{ end }}
   </div>
   <a class="back-link" href="{{ site.Home.RelPermalink }}">← Back to the journal</a>

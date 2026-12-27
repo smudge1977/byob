@@ -15,21 +15,30 @@ class PageText(html.parser.HTMLParser):
         super().__init__()
         self.text = []
         self.items = []
+        self.blockquotes = []
         self.in_item = False
+        self.in_blockquote = False
 
     def handle_starttag(self, tag, attrs):
         if tag == "li":
             self.in_item = True
             self.items.append("")
+        if tag == "blockquote":
+            self.in_blockquote = True
+            self.blockquotes.append("")
 
     def handle_endtag(self, tag):
         if tag == "li":
             self.in_item = False
+        if tag == "blockquote":
+            self.in_blockquote = False
 
     def handle_data(self, data):
         self.text.append(data)
         if self.in_item:
             self.items[-1] += data
+        if self.in_blockquote:
+            self.blockquotes[-1] += data
 
 
 class ProjectPageTest(unittest.TestCase):
@@ -60,15 +69,18 @@ class ProjectPageTest(unittest.TestCase):
                 if line.strip() and not line.strip().startswith("#")
             ]
             self.assertEqual(page.items, prompts)
+            self.assertEqual(page.blockquotes, prompts)
             self.assertIn("Opening prompts from prompts.txt", text)
             agents = tomllib.loads((client / "agents.example.toml").read_text())["agents"]
             for name, agent in agents.items():
                 with self.subTest(agent=name):
+                    if agent.get("random_enabled", True) is False:
+                        self.assertNotIn(f"<h3>{name}</h3>", (root / "public" / "project" / "index.html").read_text())
+                        continue
                     self.assertIn(name, text)
                     self.assertIn(f'Context file: {agent["context_file"]}', text)
                     context = (client / agent["context_file"]).read_text()
                     self.assertIn(" ".join(context.split()), text)
-            self.assertIn("Excluded from random selection.", text)
             self.assertIn("A new test context.", text)
             self.assertNotIn("Not a prompt", text)
             self.assertNotIn("FLARUM_TOKEN", text)

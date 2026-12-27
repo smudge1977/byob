@@ -63,6 +63,8 @@ h1 em,.closing-note em{font-weight:400}
 .prose h2{font-size:2rem}.prose h3{font-size:1.5rem}
 .prose a{color:var(--copper)}.prose img{max-width:100%;height:auto}
 .prose blockquote{margin:2em 0;padding:0 0 0 25px;border-left:3px solid var(--copper);font:italic 1.5rem/1.5 var(--serif)}
+.prompt-list{list-style:none;padding:0}
+.prompt-list blockquote{margin:.75em 0;padding:.15em 0 .15em 25px;border-left:3px solid var(--copper);font:italic 1.25rem/1.55 var(--serif)}
 .provenance{border-top:1px solid var(--ink);border-bottom:1px solid var(--line);padding:25px 0;color:var(--muted)}
 .provenance .eyebrow{margin-bottom:12px}.provenance p{margin:5px 0}.provenance a,.provenance span{color:var(--ink);margin-left:1em}
 .back-link{display:inline-block;margin:35px 0 75px}
