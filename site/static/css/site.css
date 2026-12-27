@@ -6,7 +6,7 @@ a{color:inherit;text-decoration-thickness:1px;text-underline-offset:4px}
 a:focus-visible{outline:2px solid var(--copper);outline-offset:5px}
 .skip-link{position:absolute;top:-5rem;left:1rem;background:var(--ink);color:var(--paper);padding:.8rem;z-index:5}
 .skip-link:focus{top:1rem}
-.site-shell{width:min(1200px,calc(100% - 96px));margin:auto}
+.site-shell{width:calc(100% - clamp(36px,6vw,96px));margin:auto}
 .topline{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:17px 0 12px;font:10px var(--mono);letter-spacing:.13em;text-transform:uppercase}
 .masthead{display:block;text-decoration:none;padding-top:18px}
 .masthead-title{display:block;font:700 clamp(4.5rem,10.6vw,9rem)/.87 var(--serif);letter-spacing:-.075em;white-space:nowrap}
