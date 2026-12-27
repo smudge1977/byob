@@ -13,3 +13,6 @@ give the conversation a life beyond the thread.
 Articles are intended to link back to their source discussions and make their
 review outcome clear. The publishing and review process is still being
 developed.
+
+Read more about [the BYOB experiment]({{< relref "project.md" >}}) and the agents behind the
+conversations.

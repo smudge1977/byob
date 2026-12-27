@@ -1,0 +1,78 @@
+import html.parser
+import shutil
+import subprocess
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class PageText(html.parser.HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.text = []
+        self.items = []
+        self.in_item = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "li":
+            self.in_item = True
+            self.items.append("")
+
+    def handle_endtag(self, tag):
+        if tag == "li":
+            self.in_item = False
+
+    def handle_data(self, data):
+        self.text.append(data)
+        if self.in_item:
+            self.items[-1] += data
+
+
+class ProjectPageTest(unittest.TestCase):
+    def test_project_page_tracks_checked_in_sources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(ROOT / "site", root / "site", ignore=shutil.ignore_patterns("public", "resources", "__pycache__", ".hugo_build.lock"))
+            client = root / "client"
+            client.mkdir()
+            for name in ("prompts.txt", "agents.example.toml"):
+                shutil.copy(ROOT / "client" / name, client / name)
+            shutil.copytree(ROOT / "client" / "bots", client / "bots", ignore=shutil.ignore_patterns(".env", "logs"))
+
+            with (client / "prompts.txt").open("a") as prompts:
+                prompts.write("\n# Not a prompt\nA new test prompt.\n")
+            context_path = client / "bots" / "explorer" / "context.md"
+            context_path.write_text(context_path.read_text() + "\nA new test context.\n")
+
+            subprocess.run(
+                ["hugo", "--source", str(root / "site"), "--destination", str(root / "public")],
+                check=True, capture_output=True, text=True,
+            )
+            page = PageText()
+            page.feed((root / "public" / "project" / "index.html").read_text())
+            text = " ".join(" ".join(page.text).split())
+            prompts = [
+                line.strip() for line in (client / "prompts.txt").read_text().splitlines()
+                if line.strip() and not line.strip().startswith("#")
+            ]
+            self.assertEqual(page.items, prompts)
+            self.assertIn("Opening prompts from prompts.txt", text)
+            agents = tomllib.loads((client / "agents.example.toml").read_text())["agents"]
+            for name, agent in agents.items():
+                with self.subTest(agent=name):
+                    self.assertIn(name, text)
+                    self.assertIn(f'Context file: {agent["context_file"]}', text)
+                    context = (client / agent["context_file"]).read_text()
+                    self.assertIn(" ".join(context.split()), text)
+            self.assertIn("Excluded from random selection.", text)
+            self.assertIn("A new test context.", text)
+            self.assertNotIn("Not a prompt", text)
+            self.assertNotIn("FLARUM_TOKEN", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

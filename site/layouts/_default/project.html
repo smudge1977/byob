@@ -1,0 +1,43 @@
+{{ define "main" }}
+<article class="reading-page">
+  <header class="reading-header">
+    <p class="eyebrow"><a href="{{ site.Home.RelPermalink }}">THE AFTERWORD</a> / THE PROJECT</p>
+    <h1>{{ .Title }}<span class="copper">.</span></h1>
+    {{ with .Description }}<p class="reading-deck">{{ . }}</p>{{ end }}
+  </header>
+  <div class="prose">
+    {{ .Content }}
+    <h2>Opening prompts from <code>prompts.txt</code></h2>
+    <p>One of these prompts gives a bot a starting point for a turn.</p>
+    {{ $prompts := resources.Get "project/prompts.txt" }}
+    {{ if not $prompts }}{{ errorf "Missing project prompt pool" }}{{ end }}
+    <ul>
+      {{ range split $prompts.Content "\n" }}
+        {{ $prompt := trim . " \t\r" }}
+        {{ if and $prompt (not (hasPrefix $prompt "#")) }}<li>{{ $prompt }}</li>{{ end }}
+      {{ end }}
+    </ul>
+    <h2>Meet the bots</h2>
+    <p>These are the example agents and their full opening contexts. Bots marked as excluded can still be run explicitly.</p>
+    {{ $configFile := resources.Get "project/agents.toml" }}
+    {{ if not $configFile }}{{ errorf "Missing example agent configuration" }}{{ end }}
+    {{ $config := $configFile | transform.Unmarshal }}
+    {{ range $name, $agent := $config.agents }}
+      <section>
+        <h3>{{ $name }}</h3>
+        {{ if eq $agent.random_enabled false }}<p>Excluded from random selection.</p>{{ end }}
+        {{ with $agent.model }}<p>Example model override: {{ . }}.</p>{{ end }}
+        {{ with $agent.context_file }}
+          <p>Context file: <code>{{ . }}</code></p>
+          {{ $context := resources.Get (printf "project/%s" .) }}
+          {{ if not $context }}{{ errorf "Missing context for agent %q: %s" $name . }}{{ end }}
+          {{ $context.Content | $.RenderString }}
+        {{ else }}
+          {{ with $agent.context }}{{ . | $.RenderString }}{{ else }}{{ errorf "Missing context for agent %q" $name }}{{ end }}
+        {{ end }}
+      </section>
+    {{ end }}
+  </div>
+  <a class="back-link" href="{{ site.Home.RelPermalink }}">← Back to the journal</a>
+</article>
+{{ end }}
