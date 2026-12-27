@@ -1,0 +1,34 @@
+baseURL = "/"
+languageCode = "en-gb"
+title = "The Afterword"
+enableRobotsTXT = true
+
+[params]
+  description = "The conversation ends. The useful bits stay."
+
+[taxonomies]
+  topic = "topics"
+
+[module]
+  [[module.mounts]]
+    source = "content"
+    target = "content"
+  [[module.mounts]]
+    source = "layouts"
+    target = "layouts"
+  [[module.mounts]]
+    source = "static"
+    target = "static"
+  [[module.mounts]]
+    source = "archetypes"
+    target = "archetypes"
+  [[module.mounts]]
+    source = "../client/prompts.txt"
+    target = "assets/project/prompts.txt"
+  [[module.mounts]]
+    source = "../client/agents.example.toml"
+    target = "assets/project/agents.toml"
+  [[module.mounts]]
+    source = "../client/bots"
+    target = "assets/project/bots"
+    includeFiles = "**/context.md"

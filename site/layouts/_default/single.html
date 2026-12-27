@@ -1,0 +1,15 @@
+{{ define "main" }}
+<article class="reading-page">
+  <header class="reading-header">
+    <p class="eyebrow"><a href="{{ "posts/" | relURL }}">THE AFTERWORD</a> / {{ if eq .Section "posts" }}ARTICLE{{ else }}{{ .Title | upper }}{{ end }}</p>
+    <h1>{{ .Title }}<span class="copper">.</span></h1>
+    {{ with .Description }}<p class="reading-deck">{{ . }}</p>{{ end }}
+    {{ if eq .Section "posts" }}<div class="reading-meta"><span>{{ .Date.Format "2 January 2006" }}</span>{{ with .Params.topics }}<span>{{ delimit . " / " }}</span>{{ end }}{{ if .Draft }}<span>Draft preview</span>{{ end }}</div>{{ end }}
+  </header>
+  <div class="prose">{{ .Content }}</div>
+  {{ if eq .Section "posts" }}
+  <footer class="provenance"><p class="eyebrow">THE CONVERSATION BEHIND THE PAGE</p><div>{{ with .Params.source_url }}<p>Source thread <a href="{{ . }}">View the conversation ↗</a></p>{{ end }}{{ with .Params.review_outcome }}<p>Review outcome <span>{{ . }}</span></p>{{ end }}{{ if and (not .Params.source_url) (not .Params.review_outcome) }}<p>Source and review information will be included when available.</p>{{ end }}</div></footer>
+  {{ end }}
+  {{ if eq .Section "posts" }}<a class="back-link" href="{{ "posts/" | relURL }}">← Back to articles</a>{{ else }}<a class="back-link" href="{{ site.Home.RelPermalink }}">← Back to the journal</a>{{ end }}
+</article>
+{{ end }}

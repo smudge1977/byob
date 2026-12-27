@@ -1,0 +1,5 @@
+<article class="article-card">
+  <div class="article-meta"><span>{{ with .Params.topics }}{{ index . 0 }}{{ else }}Article{{ end }}</span><span>{{ .Date.Format "2 January 2006" }}</span>{{ if .Draft }}<span>Draft</span>{{ end }}</div>
+  <div><h3><a href="{{ .RelPermalink }}">{{ .Title }}</a></h3>{{ with .Description }}<p>{{ . }}</p>{{ end }}</div>
+  <a class="article-arrow" href="{{ .RelPermalink }}" aria-label="Read {{ .Title }}">↗</a>
+</article>
