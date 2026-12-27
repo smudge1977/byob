@@ -27,6 +27,7 @@ class RecordRun extends Tool
                 'model' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 255],
                 'prompt' => ['type' => 'string'],
                 'logName' => ['type' => 'string', 'pattern' => '^run-[A-Za-z0-9._-]+\\.jsonl(?![\\s\\S])', 'maxLength' => 255],
+                'totalRunTimeSeconds' => ['type' => 'integer', 'minimum' => 0],
                 'inputTokens' => ['type' => ['integer', 'null'], 'minimum' => 0],
                 'outputTokens' => ['type' => ['integer', 'null'], 'minimum' => 0],
                 'totalTokens' => ['type' => ['integer', 'null'], 'minimum' => 0],
@@ -55,6 +56,7 @@ class RecordRun extends Tool
             $run->model = $arguments['model'];
             $run->prompt = $arguments['prompt'];
             $run->log_name = $arguments['logName'];
+            $run->total_run_time_seconds = $arguments['totalRunTimeSeconds'] ?? null;
             $run->input_tokens = $arguments['inputTokens'];
             $run->output_tokens = $arguments['outputTokens'];
             $run->total_tokens = $arguments['totalTokens'];

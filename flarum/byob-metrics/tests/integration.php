@@ -33,6 +33,7 @@ $arguments = [
     'model' => 'test-model',
     'prompt' => 'opening prompt',
     'logName' => 'run-test.jsonl',
+    'totalRunTimeSeconds' => 42,
     'inputTokens' => 10,
     'outputTokens' => 3,
     'totalTokens' => 13,
@@ -45,6 +46,14 @@ if ($validator->validateAgainstJsonSchema((object) $arguments, $record->inputSch
 $missingCounts = [...$arguments, 'inputTokens' => null, 'outputTokens' => null, 'totalTokens' => null];
 if ($validator->validateAgainstJsonSchema((object) $missingCounts, $record->inputSchema()) !== []) {
     throw new RuntimeException('MCP rejected unavailable token counts');
+}
+$legacyArguments = $arguments;
+unset($legacyArguments['totalRunTimeSeconds']);
+if ($validator->validateAgainstJsonSchema((object) $legacyArguments, $record->inputSchema()) !== []) {
+    throw new RuntimeException('MCP rejected legacy run data');
+}
+if ($validator->validateAgainstJsonSchema((object) [...$arguments, 'totalRunTimeSeconds' => -1], $record->inputSchema()) === []) {
+    throw new RuntimeException('MCP accepted a negative run time');
 }
 $badName = [...$arguments, 'logName' => "run-test.jsonl\n"];
 if ($validator->validateAgainstJsonSchema((object) $badName, $record->inputSchema()) === []) {
@@ -66,16 +75,23 @@ $reply = Document::from($api->create('posts', ['content' => 'Another post'], [
     'discussion' => ['data' => ['type' => 'discussions', 'id' => (string) $discussion['id']]],
 ]))->one();
 $secondArguments = [
-    ...$arguments,
+    ...$legacyArguments,
     'postId' => (string) $reply['id'],
     'model' => 'other-model',
     'inputTokens' => 1000,
     'totalTokens' => 1003,
 ];
 $record->handle($secondArguments, $context);
+$legacyDocument = Document::from($api->show('posts', (string) $reply['id'], ['include' => '']))->one();
+if (($legacyDocument['attributes']['byobRun']['totalRunTimeSeconds'] ?? null) !== null) {
+    throw new RuntimeException('Legacy run time should be unavailable');
+}
 $document = Document::from($api->show('posts', (string) $post->id, ['include' => '']))->one();
 if (($document['attributes']['byobRun']['totalTokens'] ?? null) !== 13) {
     throw new RuntimeException('Post metadata was not serialized');
+}
+if (($document['attributes']['byobRun']['totalRunTimeSeconds'] ?? null) !== 42) {
+    throw new RuntimeException('Run time metadata was not serialized');
 }
 $query = json_encode(['model' => 'test-model', 'prompt' => 'opening', 'minTokens' => 13]);
 $posts = Document::from($api->index('posts', ['filter' => ['byob' => $query]]))->many();
