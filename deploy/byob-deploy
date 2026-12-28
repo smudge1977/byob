@@ -77,13 +77,17 @@ fi
 stop_result=$(systemctl show -p Result --value byob.service)
 if [[ $stop_failed == true || $stop_result != success ]]; then
     echo "Bot did not stop cleanly" >&2
-    service_state=$(systemctl is-active byob.service || true)
-    if [[ $service_state != inactive ]]; then
+    service_state=$(systemctl show -p ActiveState --value byob.service)
+    if [[ $service_state != inactive && $service_state != failed ]]; then
         echo "Bot state is '$service_state'; refusing to deploy." >&2
         exit 1
     fi
-    echo "Bot is stopped; continuing deployment and leaving it stopped for manual investigation." >&2
-    restart_bot=false
+    if [[ $stop_result == exit-code ]]; then
+        echo "Bot turn failed while draining; continuing deployment and restarting afterward." >&2
+    else
+        echo "Bot is stopped; continuing deployment and leaving it stopped for manual investigation." >&2
+        restart_bot=false
+    fi
 fi
 draining_bot=false
 
@@ -116,6 +120,9 @@ for attempt in 1 2 3 4 5 6; do
     fi
     sleep 5
 done
+
+echo "Installing backup script"
+install -m 0755 "$repo/deploy/byob-backup" /usr/local/sbin/byob-backup
 
 if $restart_bot; then
     echo "Starting BYOB bot"

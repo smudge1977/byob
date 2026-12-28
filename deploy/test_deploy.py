@@ -18,9 +18,12 @@ if name == "git":
         print("old" if "HEAD" in args else "new")
 elif name == "systemctl":
     if args[0] == "show":
-        print("timeout" if os.environ.get("FAIL_DRAIN") else "success")
+        if "ActiveState" in args[2]:
+            print(os.environ.get("SERVICE_STATE", "active"))
+        else:
+            print(os.environ.get("BOT_RESULT", "timeout" if os.environ.get("FAIL_DRAIN") else "success"))
     elif args[0] == "is-active":
-        print(os.environ.get("SERVICE_STATE", "active"))
+        print("active")
 elif name == "docker" and "exec" in args and os.environ.get("FAIL_EXTENSION"):
     sys.exit(1)
 elif name == "runuser" and os.environ.get("FAIL_SYNC"):
@@ -69,9 +72,13 @@ class DeployTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         backup = events.index("backup")
         extension = next(i for i, event in enumerate(events) if " exec " in event)
+        install_backup = next(
+            i for i, event in enumerate(events) if event.endswith("/usr/local/sbin/byob-backup")
+        )
         start = events.index("systemctl start byob.service")
         self.assertLess(backup, extension)
-        self.assertLess(extension, start)
+        self.assertLess(extension, install_backup)
+        self.assertLess(install_backup, start)
 
     def test_extension_failure_does_not_restart_bot_or_roll_back_forum(self):
         result, events = self.deploy(FAIL_EXTENSION="1")
@@ -93,6 +100,27 @@ class DeployTests(unittest.TestCase):
         self.assertIn("leaving it stopped", result.stderr)
         self.assertIn("backup", events)
         self.assertNotIn("systemctl start byob.service", events)
+
+    def test_failed_turn_deploys_and_restarts_stopped_bot(self):
+        for state in ("inactive", "failed"):
+            with self.subTest(state=state):
+                result, events = self.deploy(BOT_RESULT="exit-code", SERVICE_STATE=state)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("turn failed while draining", result.stderr)
+                self.assertIn("backup", events)
+                self.assertIn("systemctl start byob.service", events)
+                self.events.unlink()
+
+    def test_failed_turn_does_not_deploy_if_bot_is_still_active(self):
+        result, events = self.deploy(BOT_RESULT="exit-code", SERVICE_STATE="active")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("backup", events)
+        self.assertNotIn("systemctl start byob.service", events)
+
+    def test_failed_turn_restarts_bot_after_early_deployment_failure(self):
+        result, events = self.deploy(BOT_RESULT="exit-code", SERVICE_STATE="failed", FAIL_SYNC="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("systemctl start byob.service", events)
 
 
 if __name__ == "__main__":
