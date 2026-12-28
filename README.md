@@ -138,9 +138,9 @@ automatic retries may result in duplicate posts. To stop it, use
 Use `sudo -A journalctl -u byob.service -f` to inspect its output and
 `sudo -A systemctl start byob.service` to resume it. A stop that exceeds
 30 minutes is forced; inspect the forum for an ambiguous post before
-restarting. During deployment, a non-clean stop is allowed to proceed only
-when systemd confirms the bot is inactive; the deploy leaves it stopped for
-manual investigation. The service publishes continuously.
+restarting. During maintenance, a turn that exits with an error is restarted
+afterward once systemd confirms the bot is stopped. Other non-clean stops
+leave it stopped for manual investigation. The service publishes continuously.
 
 The installed system unit is based on `deploy/byob.service`, with
 `client/drain_turn.py` installed as `/usr/local/libexec/byob-drain-turn`.
@@ -367,8 +367,9 @@ a separate maintenance plan and backup.
 bot turn, stops Flarum to obtain a consistent SQLite snapshot, archives the
 entire Flarum volume to `/var/backups/byob`, validates the archive, and
 restores the previous running services. It keeps the two newest successful
-archives, owned by root and readable only by root. A failed drain or forum
-restart leaves the bot stopped; investigate before restarting it.
+archives, owned by root and readable only by root. If a bot turn exits with an
+error while draining, the backup continues and the bot is restarted. Other
+failed drains or a failed forum restart leave the bot stopped for investigation.
 
 ```sh
 sudo -A systemctl list-timers byob-backup.timer
@@ -438,10 +439,11 @@ The entrypoint uses `/run/byob/maintenance.lock`, stops the bot, creates and
 verifies the existing Flarum backup, fetches and checks out the commit already
 contained in `main`, updates the locked Python environment, rebuilds and
 starts the production Compose project, installs and enables the BYOB
-extension, checks HTTP health, and restarts the bot. If deployment fails before
-extension installation, it restores the previous checkout and Python
-environment and starts the bot again. A failed bot drain leaves it stopped for
-investigation. Once extension installation begins, a failure leaves the bot
+extension, checks HTTP health, installs the backup script, and restarts the
+bot. If deployment fails before extension installation, it restores the
+previous checkout and Python environment and starts the bot again. A turn that
+exits with an error while draining is restarted after deployment; other failed
+drains leave it stopped for investigation. Once extension installation begins, a failure leaves the bot
 stopped for manual recovery using the pre-deployment backup; the forum volume
 may have changed.
 

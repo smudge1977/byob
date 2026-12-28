@@ -57,10 +57,24 @@ done <<< "$consumers"
 bot_state=$(systemctl show -p ActiveState --value byob.service)
 case $bot_state in
     active|activating|reloading)
-        systemctl stop byob.service
-        if [[ $(systemctl show -p Result --value byob.service) != success ]]; then
-            echo "Bot did not stop cleanly; leaving it stopped and skipping backup" >&2
-            exit 1
+        stop_failed=false
+        if ! systemctl stop byob.service; then
+            stop_failed=true
+        fi
+        bot_result=$(systemctl show -p Result --value byob.service)
+        if [[ $stop_failed == true || $bot_result != success ]]; then
+            if [[ $bot_result == exit-code ]]; then
+                bot_state=$(systemctl show -p ActiveState --value byob.service)
+                if [[ $bot_state == inactive || $bot_state == failed ]]; then
+                    echo "Bot turn failed while draining; continuing backup and restarting afterward" >&2
+                else
+                    echo "Bot state is '$bot_state'; skipping backup" >&2
+                    exit 1
+                fi
+            else
+                echo "Bot did not stop cleanly; leaving it stopped and skipping backup" >&2
+                exit 1
+            fi
         fi
         bot_stopped=true
         ;;

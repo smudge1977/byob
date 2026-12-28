@@ -40,7 +40,9 @@ if args[0] == "show":
     print(os.environ.get("FAKE_BOT_RESULT", "success") if "Result" in args[2]
           else (state / "bot").read_text())
 elif args[0] == "stop":
-    (state / "bot").write_text("inactive")
+    (state / "bot").write_text(os.environ.get("FAKE_BOT_STOP_STATE", "inactive"))
+    if os.environ.get("FAKE_BOT_STOP_FAIL"):
+        sys.exit(1)
 elif args[0] == "start":
     (state / "bot").write_text("active")
 else:
@@ -114,6 +116,30 @@ class BackupTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual((self.state / "forum").read_text(), "true")
         self.assertEqual((self.state / "bot").read_text(), "inactive")
+        self.assertEqual(len(list(self.archives.glob("*.tar.gz"))), 2)
+
+    def test_bot_turn_failure_backups_and_restarts_bot(self):
+        result = self.run_backup(FAKE_BOT_RESULT="exit-code")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("turn failed while draining", result.stderr)
+        self.assertEqual((self.state / "forum").read_text(), "true")
+        self.assertEqual((self.state / "bot").read_text(), "active")
+        archives = sorted(self.archives.glob("*.tar.gz"))
+        self.assertEqual(len(archives), 2)
+        with tarfile.open(archives[-1]) as archive:
+            self.assertEqual(archive.extractfile("./data").read(), b"forum data")
+
+    def test_failed_stop_with_exited_turn_restarts_bot(self):
+        result = self.run_backup(
+            FAKE_BOT_RESULT="exit-code", FAKE_BOT_STOP_STATE="failed", FAKE_BOT_STOP_FAIL="1"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.state / "bot").read_text(), "active")
+
+    def test_failed_turn_does_not_backup_if_bot_is_still_active(self):
+        result = self.run_backup(FAKE_BOT_RESULT="exit-code", FAKE_BOT_STOP_STATE="active")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((self.state / "forum").read_text(), "true")
         self.assertEqual(len(list(self.archives.glob("*.tar.gz"))), 2)
 
 
