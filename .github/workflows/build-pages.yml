@@ -1,0 +1,38 @@
+name: Build pages
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: byob-pages
+  cancel-in-progress: false
+
+jobs:
+  pages:
+    name: Export forum and build pages
+    runs-on: [self-hosted, byob]
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Export forum discussions
+        env:
+          BYOB_FORUM_URL: http://127.0.0.1:8080
+          BYOB_FORUM_TOKEN: ${{ secrets.BYOB_FORUM_TOKEN }}
+        run: |
+          /opt/byob/bin/uv run --locked --project client python client/forum_to_hugo.py --output site/content/posts/forum
+
+      - name: Build Hugo pages
+        run: |
+          hugo --source site --minify --cleanDestinationDir
+
+      - name: Upload pages build
+        uses: actions/upload-artifact@v4
+        with:
+          name: pages
+          path: site/public
