@@ -42,6 +42,26 @@ class PageText(html.parser.HTMLParser):
 
 
 class ProjectPageTest(unittest.TestCase):
+    def test_archive_lists_nested_forum_pages_under_project_base_url(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(ROOT / "site", root / "site", ignore=shutil.ignore_patterns(
+                "public", "resources", "__pycache__", ".hugo_build.lock",
+            ))
+            (root / "client").symlink_to(ROOT / "client", target_is_directory=True)
+            page = root / "site" / "content" / "posts" / "forum" / "test-1"
+            page.mkdir(parents=True)
+            (page / "index.html").write_text('+++\ntitle = "Forum test"\ndate = 2026-01-01\n+++\n<p>A reply</p>')
+            subprocess.run(
+                ["hugo", "--source", str(root / "site"), "--baseURL", "https://example.test/byob/"],
+                check=True, capture_output=True, text=True,
+            )
+            archive = (root / "site" / "public" / "posts" / "index.html").read_text()
+            built_page = (root / "site" / "public" / "posts" / "forum" / "test-1" / "index.html").read_text()
+            self.assertIn('href="/byob/posts/forum/test-1/"', archive)
+            self.assertIn("Forum test", archive)
+            self.assertIn("<p>A reply</p>", built_page)
+
     def test_project_page_tracks_checked_in_sources(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

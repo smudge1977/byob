@@ -11,10 +11,15 @@ concurrency:
 
 jobs:
   pages:
-    name: Export forum and build pages
+    name: Export forum and publish pages
     runs-on: [self-hosted, byob]
     permissions:
       contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
       - name: Check out repository
@@ -23,16 +28,26 @@ jobs:
       - name: Export forum discussions
         env:
           BYOB_FORUM_URL: http://127.0.0.1:8080
-          BYOB_FORUM_TOKEN: ${{ secrets.BYOB_FORUM_TOKEN }}
+          BYOB_FORUM_TOKEN: ""
+          BYOB_FORUM_PUBLIC_URL: ${{ vars.BYOB_FORUM_PUBLIC_URL }}
         run: |
           /opt/byob/bin/uv run --locked --project client python client/forum_to_hugo.py --output site/content/posts/forum
 
+      - name: Configure GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
       - name: Build Hugo pages
+        env:
+          PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
         run: |
-          hugo --source site --minify --cleanDestinationDir
+          hugo --source site --minify --cleanDestinationDir --baseURL "$PAGES_BASE_URL"
 
       - name: Upload pages build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-pages-artifact@v3
         with:
-          name: pages
           path: site/public
+
+      - name: Publish GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
