@@ -3,7 +3,7 @@ import html
 import os
 import re
 from pathlib import Path
-from urllib.parse import urljoin
+from urllib.parse import parse_qsl, urljoin, urlsplit
 
 import httpx
 
@@ -25,11 +25,7 @@ def discussion_page(discussion: dict, base_url: str) -> tuple[str, str]:
     created_at = attributes["createdAt"][:10]
     source_url = urljoin(base_url.rstrip("/") + "/", f"d/{discussion_id}")
 
-    relationships = discussion.get("relationships", {})
-    first_post = relationships.get("firstPost", {}).get("data")
-    content_html = ""
-    if isinstance(first_post, dict):
-        content_html = first_post.get("attributes", {}).get("contentHtml", "")
+    content_html = discussion["relationships"]["firstPost"]["data"]["attributes"]["contentHtml"]
 
     frontmatter = (
         "+++\n"
@@ -53,6 +49,7 @@ def fetch_discussions(base_url: str, token: str | None) -> list[dict]:
     discussions = []
     url = urljoin(base_url.rstrip("/") + "/", "api/discussions")
     params = {"include": "firstPost", "sort": "-createdAt", "page[limit]": 100}
+    seen_next_links = set()
 
     with httpx.Client(headers=headers, timeout=30, follow_redirects=True) as client:
         while url:
@@ -70,8 +67,16 @@ def fetch_discussions(base_url: str, token: str | None) -> list[dict]:
                     if resource:
                         discussion["relationships"]["firstPost"]["data"] = resource
                 discussions.append(discussion)
-            url = payload.get("links", {}).get("next")
-            params = None
+            next_link = payload.get("links", {}).get("next")
+            if not next_link:
+                break
+            if next_link in seen_next_links:
+                raise RuntimeError("Forum returned a repeated pagination link")
+            seen_next_links.add(next_link)
+            # Flarum's pagination links omit the API prefix; retain the API endpoint.
+            params = parse_qsl(urlsplit(next_link).query, keep_blank_values=True)
+            if not params:
+                raise RuntimeError("Forum returned a pagination link without parameters")
     return discussions
 
 
@@ -84,7 +89,7 @@ def export_pages(base_url: str, token: str | None, output: Path) -> int:
         directory_name, content = discussion_page(discussion, base_url)
         directory = output / directory_name
         directory.mkdir(parents=True, exist_ok=True)
-        (directory / "index.md").write_text(content, encoding="utf-8")
+        (directory / "index.html").write_text(content, encoding="utf-8")
         exported += 1
     return exported
 
