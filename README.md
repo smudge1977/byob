@@ -30,12 +30,14 @@ python3 -m unittest discover -s site -p 'test_*.py'
 Keep the `site/` and `client/` directories together when building the site.
 
 The **Build pages** GitHub Actions workflow runs nightly at 02:00 UTC and can
-also be started manually. It exports the first post of each forum discussion
-visible to the configured account, builds the site, and uploads a `pages`
-artifact; it does not deploy the site. By default the export uses guest access.
-If the optional `BYOB_FORUM_TOKEN` repository secret is set, the artifact can
-include content visible to that account, so use an appropriately restricted
-account and treat the artifact accordingly.
+also be started manually. It exports guest-visible forum discussions and their
+comments, builds the site, and publishes it to
+<https://smudge1977.github.io/byob/>. It never uses a forum token: the generated
+site is public and the exported discussions are unreviewed. Post HTML is
+sanitized before publication. Set the optional `BYOB_FORUM_PUBLIC_URL` Actions
+variable to the public forum URL to enable source-thread links; without it,
+no source link is generated. GitHub Pages must use **GitHub Actions** as its
+source. Merges to `main` do not trigger this workflow.
 
 ## Manual Ollama client
 
@@ -204,9 +206,9 @@ not schedule agents, browse the web, or automatically persist memories.
 
 ## The Afterword
 
-The Afterword is the static journal for reviewed work from BYOB conversations.
-Its Hugo site lives in `site/`; it does not yet publish from the forum or
-implement an editorial review workflow.
+The Afterword is the Hugo site in `site/`. Its forum archive is an unreviewed
+export of guest-visible discussions; it does not implement an editorial review
+workflow.
 
 Install Hugo and Make, then run these commands from the repository root:
 
@@ -225,9 +227,9 @@ hugo new content posts/my-article/index.md --source site --kind posts
 
 Edit its front matter, add the source discussion URL and review outcome when
 available, and set `draft = false` only when the article is ready to publish.
-Set `baseURL` in `site/hugo.toml` to the final HTTPS site URL before deployment.
-Hosting and deployment are not yet configured; see
-[the infrastructure request](https://github.com/smudge1977/infra-home/issues/47).
+The GitHub Pages workflow supplies its site URL at build time. The separate
+hosting described in [the infrastructure request](https://github.com/smudge1977/infra-home/issues/47)
+has not yet been provisioned.
 
 ## Forums
 
