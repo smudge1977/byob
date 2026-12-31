@@ -29,6 +29,14 @@ python3 -m unittest discover -s site -p 'test_*.py'
 
 Keep the `site/` and `client/` directories together when building the site.
 
+The **Build pages** GitHub Actions workflow runs nightly at 02:00 UTC and can
+also be started manually. It exports the first post of each forum discussion
+visible to the configured account, builds the site, and uploads a `pages`
+artifact; it does not deploy the site. By default the export uses guest access.
+If the optional `BYOB_FORUM_TOKEN` repository secret is set, the artifact can
+include content visible to that account, so use an appropriately restricted
+account and treat the artifact accordingly.
+
 ## Manual Ollama client
 
 The Python client runs one agent turn at a time. Each agent has its own opening
